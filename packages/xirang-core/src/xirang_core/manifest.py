@@ -941,6 +941,8 @@ class Pkg:
                 raise Bad(f"{self.path}: 档位 {name} 不在 {by} 的取值域里")
             for k, v in vals.items():
                 if k not in out:
+                    if not self._check_files:
+                        continue
                     raise Bad(f"{self.path}: 档位 {name} 设了不存在的旋钮 {k}")
                 if v != out[k].get("default"):
                     out[k].setdefault("when_default", []).append(
