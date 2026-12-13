@@ -471,3 +471,37 @@ def test_polyglot_drivers_and_dangling_foreign_inputs(tmp_path, monkeypatch):
     assert check_dangling_inputs(ports, {"rx_data"}, pkg_name="uart_fgn") == []
     errs = check_dangling_inputs(ports, set(), pkg_name="uart_fgn")
     assert len(errs) == 1 and "rx_data" in errs[0]
+
+
+def test_l5_subsystem_flatten_assemble(tmp_path):
+    from xirang_core.model import Instance, Resolved
+    from xirang_gen.assemble import assemble
+
+    uart = _write_pkg(tmp_path / "uart", {
+        "name": "uart", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L4",
+        "emit": [{"kind": "bsv", "package": "Uart", "module": "mkUart", "config_type": "UartCfg", "interface": "UartIfc", "ctrl": "regs"}],
+    })
+    subsys = _write_pkg(tmp_path / "xrsubsys", {
+        "name": "xrsubsys", "version": "0.1.0", "spec": "2.0", "layer": "L5", "bus": "neutral",
+        "instances": [{"name": "uart0", "of": "uart", "addr": 0x1000}],
+    })
+    soc = _write_pkg(tmp_path / "soc_l5", {
+        "name": "soc-l5", "version": "0.1.0", "spec": "2.0", "layer": "L6", "bus": "apb4",
+    })
+    pkgs = {"uart": Pkg(uart), "xrsubsys": Pkg(subsys), "soc-l5": Pkg(soc)}
+    res = Resolved(
+        top="soc-l5",
+        bus="apb4",
+        instances=[
+            Instance(
+                name="plat",
+                of="xrsubsys",
+                values={},
+                addr=0x20000000,
+                children=[Instance(name="uart0", of="uart", values={}, addr=0x1000)],
+            ),
+        ],
+    )
+    bsv = assemble(res, pkgs, "mkSocL5")
+    assert "plat_uart0" in bsv
+    assert "20001000" in bsv

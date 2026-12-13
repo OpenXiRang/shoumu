@@ -35,6 +35,27 @@ def _raw_expr(s: str) -> bool:
     return any(op in s for op in ("&&", "||", " ? ", " + ", " - "))
 
 
+def _flatten_leaf_instances(instances, prefix: str = "", base_addr: int = 0):
+    from xirang_core.model import Instance
+    for inst in instances:
+        eff_name = f"{prefix}_{inst.name}" if prefix else inst.name
+        eff_addr = (base_addr + inst.addr) if inst.addr is not None else (base_addr if prefix else None)
+        if inst.children:
+            yield from _flatten_leaf_instances(inst.children, eff_name, eff_addr or 0)
+        else:
+            yield Instance(
+                name=eff_name,
+                of=inst.of,
+                values=inst.values,
+                addr=eff_addr,
+                bus=inst.bus,
+                space=inst.space,
+                bar=inst.bar,
+                bdf=inst.bdf,
+                children=[],
+            )
+
+
 def assemble(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
              foreign_ports: dict[str, dict] | None = None) -> str:
     txt, _, _ = assemble_bundle(res, pkgs, top_module, foreign_ports=foreign_ports)
@@ -60,7 +81,7 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
 
     # 汇总装配及各实例旋钮供条件判断使用
     when_ctx: dict[str, object] = dict(root.chip())
-    for inst in res.instances:
+    for inst in _flatten_leaf_instances(res.instances):
         for k, v in inst.values.items():
             when_ctx[f"{inst.name}.{k}"] = v.value
 
@@ -91,7 +112,7 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
     k = ks = 0
     inst_pins: dict[tuple[str, str], tuple[str, str]] = {}
 
-    for inst in res.instances:
+    for inst in _flatten_leaf_instances(res.instances):
         p = pkgs[inst.of]
         if p.foreign_emit() is not None and not any(
                 e.get("kind") == "bsv" for e in p.ip.get("emit", []) or []):
