@@ -232,6 +232,29 @@ def leave_one_out_falsify(pkg: Pkg, area_doc: dict | None = None,
 ASM_BAND = 0.20
 
 
+def _workspace_target_entry(pkg: Pkg, pkgs: dict[str, Pkg],
+                            target: str | None = None) -> dict:
+    """从工作区中 kind: target 包的 price/<target>.yaml 读取该 IP 的标定条目。"""
+    for tpkg in sorted(pkgs.values(), key=lambda p: p.name):
+        if not tpkg.is_target:
+            continue
+        if target and tpkg.name != target:
+            continue
+        tf = tpkg.root / "price" / f"{tpkg.name}.yaml"
+        if not tf.is_file():
+            continue
+        doc = dict(load(tf))
+        entries = doc.get("entries") or {}
+        if pkg.name in entries and isinstance(entries[pkg.name], dict):
+            merged = {
+                k: v for k, v in doc.items()
+                if k in ("target", "unit", "metric", "margin", "error", "corner")
+            }
+            merged.update(entries[pkg.name])
+            return merged
+    return {}
+
+
 def annotate(res: Resolved, pkgs: dict[str, Pkg], lenient: bool = False) -> Resolved:
     """把面积填进每个实例，并逐层累加。
 
@@ -243,8 +266,18 @@ def annotate(res: Resolved, pkgs: dict[str, Pkg], lenient: bool = False) -> Reso
     def rec(insts: list[Instance]) -> float:
         s = 0.0
         for i in insts:
+            ip_pkg = pkgs[i.of]
             try:
-                own, per_knob = price(pkgs[i.of], i.values, lift=False)
+                if (ip_pkg.ip.get("area") or {}).get("base") or ip_pkg.ip.get("price"):
+                    own, per_knob = price(ip_pkg, i.values, lift=False)
+                else:
+                    tdoc = _workspace_target_entry(ip_pkg, pkgs)
+                    if tdoc.get("base"):
+                        metric = str(tdoc.get("metric") or "um2")
+                        own, per_knob = _price_from_doc(
+                            ip_pkg, tdoc, i.values, lift=False, metric=metric, use_measured=True)
+                    else:
+                        own, per_knob = price(ip_pkg, i.values, lift=False)
             except Bad:
                 if not lenient:
                     raise
@@ -266,9 +299,15 @@ def annotate(res: Resolved, pkgs: dict[str, Pkg], lenient: bool = False) -> Reso
            else 0.0)
     # 库里的模块整颗芯片只例化一次（总线绑定器、交换网），所以按包记一次。
     # 只算这颗芯片依赖到的：从前把搜索路径上所有库包都加进来，一颗 uart 也背着三万多
-    own += sum(price(p, {})[0] for n, p in pkgs.items()
-               if n != res.top and n in used and p.is_library
-               and (p.ip.get("area") or {}).get("base"))
+    for n, p in pkgs.items():
+        if n != res.top and n in used and p.is_library:
+            if (p.ip.get("area") or {}).get("base"):
+                own += price(p, {})[0]
+            else:
+                tdoc = _workspace_target_entry(p, pkgs)
+                if tdoc.get("base"):
+                    metric = str(tdoc.get("metric") or "um2")
+                    own += _price_from_doc(p, tdoc, {}, lift=True, metric=metric)[0]
     # 装配不是各实例之和：综合会跨边界优化，独立综合时保住的端口在装配里被并掉，
     # 而嵌套的握手又比独立边界贵。实测这个系数在 0.94 到 1.29 之间，取中。
     #

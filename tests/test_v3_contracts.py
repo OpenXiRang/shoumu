@@ -350,3 +350,38 @@ def test_target_kind_library_driver_and_noprice(tmp_path):
     })
     with pytest.raises(Bad):
         resolve("soc", [tmp_path])
+
+
+def test_annotate_workspace_target_price(tmp_path):
+    import yaml
+    from xirang_core.manifest import Pkg
+    from xirang_core.model import Instance, Resolved
+    from xirang_area.price import annotate
+
+    tgt = tmp_path / "pdkics55"
+    (tgt / "price").mkdir(parents=True)
+    (tgt / "ip.yaml").write_text(yaml.safe_dump({
+        "name": "pdkics55", "version": "0.1.0", "spec": "2.0",
+        "kind": "target", "layer": "X-Target", "deps": {"xrabi": "^0.1"},
+    }))
+    (tgt / "price/pdkics55.yaml").write_text(yaml.safe_dump({
+        "target": "pdkics55", "unit": "um2", "metric": "um2", "margin": 0.05,
+        "entries": {"gpio": {"base": {"fixed": 1234.5}}},
+    }))
+    gpio = tmp_path / "gpio"
+    gpio.mkdir()
+    (gpio / "ip.yaml").write_text(yaml.safe_dump({
+        "name": "gpio", "version": "0.2.0", "spec": "2.0",
+        "kind": "ip", "layer": "L4",
+    }))
+    soc = tmp_path / "soc"
+    soc.mkdir()
+    (soc / "ip.yaml").write_text(yaml.safe_dump({
+        "name": "soc", "version": "0.1.0", "spec": "2.0",
+        "layer": "L6", "bus": "neutral",
+    }))
+    pkgs = {"pdkics55": Pkg(tgt), "gpio": Pkg(gpio), "soc": Pkg(soc)}
+    res = Resolved(top="soc", bus="neutral", instances=[Instance(name="gpio0", of="gpio", values={})])
+    annotate(res, pkgs, lenient=True)
+    assert res.unpriced == []
+    assert res.area_um2 == 1234.5
