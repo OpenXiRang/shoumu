@@ -1,0 +1,26 @@
+ecosystem: chipyard
+cores:
+  - { name: rocket, isa: rv64gc, xirang_repo: rocket, branch: main }
+  - { name: boom, isa: rv64gc, xirang_repo: boom, branch: main }
+  - { name: sonicboom, isa: rv64gc, branch: main }
+  - { name: shuttle, isa: rv64gc, branch: main }
+  - { name: saturn, isa: rv64gcv, xirang_repo: to2610-rvv, branch: main }
+  - { name: cva6, isa: rv64gc, xirang_repo: cva6, branch: main }
+  - { name: cva5, isa: rv32im, branch: main }
+  - { name: ibex, isa: rv32imc, xirang_repo: ibex, branch: main }
+  - { name: sodor, isa: rv32i, branch: main }
+  - { name: spiketile, isa: cosim, branch: main }
+accelerators:
+  - { name: gemmini, kind: systolic-matmul, branch: main }
+  - { name: ara, kind: rvv-vector, branch: main }
+  - { name: hwacha, kind: vector, branch: main }
+  - { name: sha3, kind: crypto, branch: main }
+  - { name: nvdla, kind: dla, branch: main }
+  - { name: fft_generator, kind: dsp, branch: main }
+  - { name: streaming_fir, kind: dsp, branch: main }
+  - { name: vortex, kind: gpgpu, xirang_repo: vortex, branch: main }
+interconnect_and_uncore:
+  - { name: constellation, kind: noc-generator, rtl: rtl/constellation_noc_adapter.sv }
+  - { name: sifive_cache, kind: l2-cache, xirang_repo: cache }
+  - { name: testchipip, kind: tsi-serial-tl }
+  - { name: icenet, kind: nic, xirang_repo: emac }
