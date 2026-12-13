@@ -1,8 +1,8 @@
 """TechABI 物理插座能力匹配与分级 SocketABI 约束验证。"""
 from collections.abc import Mapping
 
+from xirang_core import ext
 
-DEFAULT_TARGETS = {"pdkics55", "pdksky130", "pdkihp130", "fpgatarget", "simbehav"}
 DEFAULT_TECH_CAPS = {
     "tech.sram", "tech.pad", "tech.clk", "tech.pwr", "tech.phy", "tech.flow",
 }
@@ -14,6 +14,7 @@ def check_capabilities(res, pkgs: Mapping, *, target: str | None = None) -> list
     provided: set[str] = set()
     active = target or ((pkgs.get(res.top).ip.get("target") if pkgs.get(res.top) else None))
 
+    ext.REGISTRY.discover_targets(pkgs)
     for p in pkgs.values():
         if p.kind == "target":
             if active and p.name != active:
@@ -22,9 +23,9 @@ def check_capabilities(res, pkgs: Mapping, *, target: str | None = None) -> list
         elif p.ip.get("provides"):
             provided.update(p.ip.get("provides") or ())
 
-    if (active is None or active in DEFAULT_TARGETS) and not any(
-        p.kind == "target" and (active is None or p.name == active) for p in pkgs.values()
-    ):
+    if active and active in ext.REGISTRY.targets:
+        provided.update(ext.REGISTRY.targets[active].provides)
+    elif active is None and not any(p.kind == "target" for p in pkgs.values()):
         provided.update(DEFAULT_TECH_CAPS)
 
     used_names = [res.top] + sorted({i.of for _, i in res.walk()})

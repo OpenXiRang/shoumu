@@ -1,8 +1,10 @@
 """IP 的实现有没有兑现清单——认识 BSV 的只有这个包，所以这两条门禁住在这里。
 """
+from collections.abc import Mapping
 import pathlib
 import re
 
+from xirang_core import ext
 from xirang_core.manifest import Bad, Pkg
 
 BUS_PKGS = frozenset({"amba", "tilelink", "wishbone", "obi", "avalon", "ucie"})
@@ -226,4 +228,35 @@ def no_overlap(pkg: Pkg) -> list[str]:
     size = rm.get("size")
     if size is not None and taken and max(taken) >= int(size):
         out.append(f"寄存器排到了 {max(taken):#06x}，超出声明的 size {int(size):#06x}")
+    return out
+
+
+def check_bsv_shadowing(top: Pkg, closure: Mapping[str, Pkg]) -> list[str]:
+    """XR-PKG-001: 依赖闭包内不得出现同名 .bsv/.bs 模块，防止全局搜索路径遮蔽。"""
+    owners: dict[str, set[str]] = {}
+    seen: dict[str, Pkg] = {p.name: p for p in closure.values()}
+    seen[top.name] = top
+    for pname, pkg in sorted(seen.items()):
+        for src in pkg.dirs("hwsrc"):
+            if not src.is_dir():
+                continue
+            for f in sorted(src.iterdir()):
+                if f.is_file() and f.suffix in (".bsv", ".bs"):
+                    owners.setdefault(f.stem, set()).add(pname)
+    out: list[str] = []
+    for mod, pkgs in sorted(owners.items()):
+        if len(pkgs) > 1:
+            out.append(f"XR-PKG-001 {top.name}: 模块 {mod} 在多个依赖包 {sorted(pkgs)} 中重名，存在全局路径遮蔽")
+    return out
+
+
+def check_driver_maturity(pkg: Pkg) -> list[str]:
+    """XR-DRV-001: 拒绝仍处于 planned 阶段且无可执行后端的语言驱动声明。"""
+    raw = pkg.ip.get("lang", "bsv")
+    langs = raw if isinstance(raw, list) else [raw]
+    out: list[str] = []
+    for lang in langs:
+        spec = ext.REGISTRY.drivers.get(str(lang))
+        if spec is not None and spec.maturity == "planned" and spec.build_fn is None:
+            out.append(f"XR-DRV-001 {pkg.name}: 语言驱动 {lang!r} 尚处于 planned 阶段且无可执行后端，禁止作为可构建包声明")
     return out

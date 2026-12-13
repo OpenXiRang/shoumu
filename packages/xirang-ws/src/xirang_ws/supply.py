@@ -6,6 +6,7 @@ import shutil
 
 from xirang_core.lock import write_lock
 from xirang_core.manifest import Bad, Pkg
+from xirang_gen.check import check_bsv_shadowing, check_dip_purity, check_tech_purity
 
 BUS_PKGS = frozenset({"amba", "tilelink", "wishbone", "obi", "avalon", "ucie"})
 PDK_LEAK_NEEDLES = ("ics55_", "sky130_", "sg13g2_", "gf180mcu_", "tc_io_", "S55N", "SP22")
@@ -192,3 +193,76 @@ def reverse_tree(target_pkg: str, pkgs: dict[str, Pkg]) -> list[str]:
             seen.append(cur)
             stack.extend(sorted(rev.get(cur, ())))
     return seen
+
+
+LAYER_RANK: dict[str, int] = {
+    "L0a": -1, "L0b": 0, "L1": 1, "L2": 2, "L3a": 3, "L3b": 4, "L4": 5, "L5": 6, "L6": 7,
+}
+
+
+def audit_org_dag(pkgs: dict[str, Pkg]) -> list[dict]:
+    """跨仓拓扑与纯净度门禁：校验无环、无同层/逆层边、target 隔离、DIP/TECH 纯净度与同名遮蔽。"""
+    findings: list[dict] = []
+    edges: dict[str, list[str]] = {}
+    for name, pkg in sorted(pkgs.items()):
+        deps = list((pkg.ip.get("deps") or {}).keys())
+        edges[name] = deps
+
+        for msg in check_dip_purity(pkg):
+            findings.append({"code": "XR-DIP-001", "level": "error", "pkg": name, "message": msg})
+        for msg in check_tech_purity(pkg):
+            findings.append({"code": "XR-TECH-001", "level": "error", "pkg": name, "message": msg})
+
+        # 计算含根包 dev_deps 的依赖闭包，检查同名 BSV/BH 遮蔽
+        closure: dict[str, Pkg] = {}
+        todo = list(deps) + list((pkg.ip.get("dev_deps") or {}).keys())
+        while todo:
+            cur = todo.pop()
+            if cur in closure or cur not in pkgs:
+                continue
+            closure[cur] = pkgs[cur]
+            todo.extend((pkgs[cur].ip.get("deps") or {}).keys())
+        for msg in check_bsv_shadowing(pkg, closure):
+            findings.append({"code": "XR-PKG-001", "level": "error", "pkg": name, "message": msg})
+
+        for dep in deps:
+            dep_pkg = pkgs.get(dep)
+            if dep_pkg is None:
+                continue
+            if pkg.is_target and dep != "xrabi":
+                findings.append({
+                    "code": "XR-TECH-001", "level": "error", "pkg": name,
+                    "message": f"{name} (target) 只能依赖 xrabi，禁止依赖 {dep}",
+                })
+            elif not pkg.is_target and dep_pkg.is_target:
+                findings.append({
+                    "code": "XR-TECH-001", "level": "error", "pkg": name,
+                    "message": f"{name} 非 target 包禁止反向依赖目标包 {dep}",
+                })
+            l_a, l_b = pkg.layer, dep_pkg.layer
+            if l_a in LAYER_RANK and l_b in LAYER_RANK and LAYER_RANK[l_b] >= LAYER_RANK[l_a]:
+                findings.append({
+                    "code": "XR-WS-001", "level": "error", "pkg": name,
+                    "message": f"层级违例：{name}({l_a}) -> {dep}({l_b})",
+                })
+
+    state: dict[str, int] = {}
+
+    def _dfs(u: str) -> None:
+        state[u] = 1
+        for v in edges.get(u, ()):
+            if v not in pkgs:
+                continue
+            if state.get(v) == 1:
+                findings.append({
+                    "code": "XR-WS-001", "level": "error", "pkg": u,
+                    "message": f"跨仓依赖存在环路：{u} -> {v}",
+                })
+            elif state.get(v, 0) == 0:
+                _dfs(v)
+        state[u] = 2
+
+    for n in sorted(pkgs):
+        if state.get(n, 0) == 0:
+            _dfs(n)
+    return findings

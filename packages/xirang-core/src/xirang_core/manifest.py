@@ -101,7 +101,7 @@ PLATS = {"linux", "macos", "windows"}
 # 顶层键的白名单。写错一个键就被默默忽略，比报错糟得多——
 # 「area」写成「areas」，价目表整个失效而没人知道。
 TOP_KEYS = {*DIR_KEYS,
-            "name", "version", "spec", "kind", "mode", "lang", "identity", "contract",
+            "name", "version", "spec", "kind", "layer", "mode", "lang", "identity", "contract",
             "params", "features", "constraints", "area", "emit", "deps", "dev_deps",
             "provides", "requires", "providers", "target", "price", "cost_basis",
             "fabric", "socket", "sched", "noc",
@@ -118,6 +118,10 @@ ASIC_RC = ("Cworst", "RCworst", "Cbest", "RCbest", "TYPICAL")
 ASIC_FRAMES = {"mpc", "none"}
 # 与 xirang_back.asic.FLOWS 同一张表；core 不能 import back，test_asic 核两边一致
 ASIC_FLOWS = ("syn_sta", "rtl2gds", "harden", "rcx")
+STRATA = frozenset({
+    "L0a", "L0b", "L1", "L2", "L3a", "L3b", "L4", "L5", "L6",
+    "X-Ops", "X-Target", "X-Verify",
+})
 DT_KEYS = {"node", "compatible", "props", "size"}
 
 
@@ -209,6 +213,11 @@ class Pkg:
     @property
     def is_assembly(self) -> bool:
         return bool(self.ip.get("instances"))
+
+    @property
+    def layer(self) -> str | None:
+        val = self.ip.get("layer")
+        return str(val) if val is not None else None
 
     def dirs(self, key: str, plat: str | None = None) -> list[pathlib.Path]:
         """某一类源码/测试的位置。缺省是与键同名的目录；只返回真实存在的。
@@ -306,6 +315,8 @@ class Pkg:
                 raise Bad(f"{self.path} 缺 {k}")
         if self.kind not in KINDS:
             raise Bad(f"{self.path}: kind={self.kind} 只能是 ip、library 或 target")
+        if (lay := ip.get("layer")) is not None and lay not in STRATA:
+            raise Bad(f"{self.path}: layer={lay!r} 不在合法层级表 {sorted(STRATA)} 内")
         if self.is_target:
             for k in ("contract", "instances"):
                 if k in ip:

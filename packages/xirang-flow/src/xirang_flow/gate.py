@@ -17,6 +17,12 @@ from xirang_core.resolve import resolve, resolve_pkg
 from xirang_core.when import match_when
 from xirang_gen.assemble import assemble
 from xirang_gen.regmap import generate as gen_regmap
+from xirang_solve.diplomacy import SolvedSnapshot, solve_system
+
+
+def preflight_solve(res, pkgs, *, target: str | None = None) -> SolvedSnapshot:
+    """编排求解前检查，产出生效不可变 XIR-Solved 快照。"""
+    return solve_system(res, pkgs, target=target)
 
 from . import tasks
 from .logs import first_err, tail

@@ -12,7 +12,7 @@ import importlib.util
 import json
 import pathlib
 import sys
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 
 from xirang_core.errors import Bad
 from xirang_core.when import match_when
@@ -42,10 +42,22 @@ class PluginInfo:
     desc: str = ""
 
 
+@runtime_checkable
+class DriverProtocol(Protocol):
+    """语言后端驱动协议：除名称与成熟度外，可执行驱动须提供 elaborate 与 receipt。"""
+
+    name: str
+    maturity: str
+
+    def elaborate(self, *args: Any, **kwargs: Any) -> Any: ...
+    def receipt(self, *args: Any, **kwargs: Any) -> Any: ...
+
+
 @dataclasses.dataclass(frozen=True)
 class DriverSpec:
     name: str
     desc: str = ""
+    maturity: str = "native"
     build_fn: Callable[..., Any] | None = None
     test_fn: Callable[..., Any] | None = None
 
@@ -214,6 +226,27 @@ class Registry:
     def register_target(self, spec: TargetSpec, *, override: bool = False) -> None:
         self._put(self.targets, spec.name, spec, "target", override)
 
+    def discover_targets(self, pkgs: Mapping[str, Any]) -> int:
+        """从工作区清单中动态发现 kind: target 包并注册为 TargetSpec，避免核心硬编码 PDK 名。"""
+        added = 0
+        for p in pkgs.values():
+            if not getattr(p, "is_target", False):
+                continue
+            ip = getattr(p, "ip", {}) or {}
+            tinfo = ip.get("target") or {}
+            pinfo = ip.get("price") or {}
+            ident = ip.get("identity") or {}
+            spec = TargetSpec(
+                name=p.name,
+                kind=str(tinfo.get("kind", "asic")) if isinstance(tinfo, Mapping) else "asic",
+                provides=tuple(ip.get("provides") or ()),
+                metrics=tuple(pinfo.get("metrics") or ()) if isinstance(pinfo, Mapping) else (),
+                desc=str(ident.get("summary") or "") if isinstance(ident, Mapping) else "",
+            )
+            self.register_target(spec, override=True)
+            added += 1
+        return added
+
     def register_exporter(self, target: Any, *, override: bool = False) -> None:
         self._put(self.exporters, target.name, target, "exporter", override)
 
@@ -363,20 +396,20 @@ class Registry:
 
 REGISTRY = Registry()
 
-for _drv, _ddesc in (
-    ("bsv", "Bluespec SystemVerilog native compiler driver"),
-    ("bh", "Bluespec Haskell (Classic) native compiler driver"),
-    ("verilog", "IEEE 1364 Verilog-2001/2005 frontend driver"),
-    ("sv", "IEEE 1800 SystemVerilog frontend driver"),
-    ("vhdl", "IEEE 1076 VHDL-2008/2019 frontend driver"),
-    ("chisel", "Chisel / FIRRTL compiler driver"),
-    ("spinal", "SpinalHDL Scala generator driver"),
-    ("veryl", "Veryl hardware description compiler driver"),
-    ("amaranth", "Amaranth Python HDL elaboration driver"),
-    ("clash", "Clash Haskell-to-HDL compiler driver"),
-    ("circt", "CIRCT / MLIR / ESI lowering driver"),
+for _drv, _mat, _ddesc in (
+    ("bsv", "native", "Bluespec SystemVerilog native compiler driver"),
+    ("bh", "native", "Bluespec Haskell (Classic) native compiler driver"),
+    ("verilog", "native", "IEEE 1364 Verilog-2001/2005 frontend driver"),
+    ("sv", "native", "IEEE 1800 SystemVerilog frontend driver"),
+    ("vhdl", "integrated", "IEEE 1076 VHDL-2008/2019 frontend driver"),
+    ("chisel", "integrated", "Chisel / FIRRTL compiler driver"),
+    ("spinal", "integrated", "SpinalHDL Scala generator driver"),
+    ("veryl", "planned", "Veryl hardware description compiler driver"),
+    ("amaranth", "planned", "Amaranth Python HDL elaboration driver"),
+    ("clash", "planned", "Clash Haskell-to-HDL compiler driver"),
+    ("circt", "planned", "CIRCT / MLIR / ESI lowering driver"),
 ):
-    REGISTRY.register_driver(DriverSpec(name=_drv, desc=_ddesc), override=True)
+    REGISTRY.register_driver(DriverSpec(name=_drv, maturity=_mat, desc=_ddesc), override=True)
 
 for _fab in (
     FabricSpec("xbar", topology="crossbar", coherent=False, desc="Mixed-speed parameterized crossbar"),
@@ -395,13 +428,3 @@ for _sock in (
     SocketSpec("die", kind="die", ifaces=("D2DIf", "CohIf", "SysIf"), desc="2.5D/3D chiplet die socket"),
 ):
     REGISTRY.register_socket(_sock, override=True)
-
-_TECH_ALL = ("tech.sram", "tech.pad", "tech.clk", "tech.pwr", "tech.phy", "tech.flow")
-for _tgt in (
-    TargetSpec("pdkics55", kind="asic", provides=_TECH_ALL, metrics=("um2", "fmax_mhz", "pw_mw"), desc="ICS55 PDK target"),
-    TargetSpec("pdksky130", kind="asic", provides=_TECH_ALL, metrics=("um2", "fmax_mhz", "pw_mw"), desc="SkyWater 130nm PDK target"),
-    TargetSpec("pdkihp130", kind="asic", provides=_TECH_ALL, metrics=("um2", "fmax_mhz", "pw_mw"), desc="IHP SG13G2 130nm PDK target"),
-    TargetSpec("fpgatarget", kind="fpga", provides=_TECH_ALL, metrics=("lut", "ff", "bram", "dsp"), desc="FPGA LUT/BRAM/DSP target"),
-    TargetSpec("simbehav", kind="sim", provides=_TECH_ALL, metrics=("um2",), desc="Portable behavioral and formal target"),
-):
-    REGISTRY.register_target(_tgt, override=True)

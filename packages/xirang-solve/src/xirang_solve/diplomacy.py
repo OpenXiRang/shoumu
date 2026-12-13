@@ -4,7 +4,7 @@ import dataclasses
 import hashlib
 import json
 
-from xirang_core import diag
+from xirang_core import diag, ext
 from xirang_core.model import Resolved
 
 from .capability import check_capabilities
@@ -21,6 +21,7 @@ class SolvedSnapshot:
     cuts: tuple[tuple[str, str], ...]
     diagnostics: tuple[dict, ...]
     digest: str
+    checks: dict[str, str] = dataclasses.field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -34,6 +35,7 @@ class SolvedSnapshot:
             "bus": self.bus,
             "instances": list(self.instances),
             "cuts": [list(c) for c in self.cuts],
+            "checks": dict(self.checks),
             "diagnostics": list(self.diagnostics),
             "digest": self.digest,
         }
@@ -81,21 +83,49 @@ def _check_segments_links(top_pkg) -> list[dict]:
 
 def solve_system(res: Resolved, pkgs: Mapping, *, target: str | None = None) -> SolvedSnapshot:
     """运行能力匹配、XR-SCHED-003 切点求解、XR-NOC-001 与段间协商，产出生效不可变快照。"""
+    ext.REGISTRY.discover_targets(pkgs)
     top_pkg = pkgs.get(res.top)
     eff_target = target or (top_pkg.ip.get("target") if top_pkg else None) or "simbehav"
     diags: list[dict] = []
-    diags.extend(check_capabilities(res, pkgs, target=eff_target))
+    cap_diags = check_capabilities(res, pkgs, target=eff_target)
+    diags.extend(cap_diags)
     sched_rep = analyze_from_resolved(res, pkgs)
     diags.extend(sched_rep.diagnostics)
 
+    noc_declared = False
+    noc_diags: list[dict] = []
     if top_pkg and isinstance(top_pkg.ip.get("noc"), Mapping) and top_pkg.ip["noc"]:
-        diags.extend(verify_vc_stratification(top_pkg.ip["noc"], ctx_name=top_pkg.name))
+        noc_declared = True
+        noc_diags.extend(verify_vc_stratification(top_pkg.ip["noc"], ctx_name=top_pkg.name))
     for _, inst in res.walk():
         p = pkgs.get(inst.of)
         if p and isinstance(p.ip.get("noc"), Mapping) and p.ip["noc"]:
-            diags.extend(verify_vc_stratification(p.ip["noc"], ctx_name=inst.name))
+            noc_declared = True
+            noc_diags.extend(verify_vc_stratification(p.ip["noc"], ctx_name=inst.name))
+    diags.extend(noc_diags)
 
-    diags.extend(_check_segments_links(top_pkg))
+    seg_diags = _check_segments_links(top_pkg)
+    diags.extend(seg_diags)
+
+    all_used = [top_pkg] + [pkgs.get(inst.of) for _, inst in res.walk()]
+    has_cap_decl = any(
+        p is not None and (p.ip.get("requires") or (isinstance(p.ip.get("socket"), Mapping) and p.ip["socket"].get("kind") == "core"))
+        for p in all_used
+    )
+    has_sched_decl = any(p is not None and bool(p.ip.get("sched")) for p in all_used)
+    has_seg_decl = bool(top_pkg and (top_pkg.ip.get("segments") or top_pkg.ip.get("links")))
+
+    def _state(declared: bool, items: list[dict]) -> str:
+        if any(d.get("level") == "error" for d in items):
+            return "FAIL"
+        return "PASS" if declared else "NOT_DECLARED"
+
+    checks = {
+        "capabilities": _state(has_cap_decl, cap_diags),
+        "sched": _state(has_sched_decl, list(sched_rep.diagnostics)),
+        "noc": _state(noc_declared, noc_diags),
+        "segments": _state(has_seg_decl, seg_diags),
+    }
 
     inst_docs = tuple(
         {
@@ -129,4 +159,5 @@ def solve_system(res: Resolved, pkgs: Mapping, *, target: str | None = None) -> 
         cuts=sched_rep.cuts,
         diagnostics=tuple(diags),
         digest=digest,
+        checks=checks,
     )

@@ -39,7 +39,7 @@ from xirang_core.manifest import Bad, Pkg
 from xirang_core.model import LAYERS, Resolved
 from xirang_core.resolve import resolve, resolve_pkg
 from xirang_gen.assemble import addr_map, assemble
-from xirang_gen.check import check_dip_purity, check_tech_purity
+from xirang_gen.check import check_bsv_shadowing, check_dip_purity, check_driver_maturity, check_tech_purity
 from xirang_gen.polyglot import emit_abi_header
 from xirang_gen.regmap import generate as gen_regmap
 from xirang_gen.tb import regs_tb
@@ -273,9 +273,16 @@ def cmd_lint(args) -> int:
     problems += area_check.outdated(top) + area_check.unmeasured(top)
     layers = diag.collect_layers(top, ws=ws)
     target = getattr(args, "target", None)
+    closure_pkgs = {name: index[name] for name in resolved if name in index}
+    for d in (top.ip.get("dev_deps") or {}):
+        if d in index:
+            closure_pkgs[d] = index[d]
+    closure_pkgs[top.name] = top
     for code, msgs in (
         ("XR-TECH-001", check_tech_purity(top)),
         ("XR-DIP-001", check_dip_purity(top)),
+        ("XR-PKG-001", check_bsv_shadowing(top, closure_pkgs)),
+        ("XR-DRV-001", check_driver_maturity(top)),
         ("XR-PRICE-001", area_check.falsify_upper_bound(top, target=target)),
     ):
         if msgs and diag.blocks(diag.resolve(code, layers)[0]):
@@ -1051,9 +1058,12 @@ def cmd_update(args) -> int:
 
 def cmd_audit(args) -> int:
     from xirang_core.diag import format_diagnostics
-    from xirang_ws.supply import audit_workspace
+    from xirang_ws.supply import audit_org_dag, audit_workspace
     _, _, idx = find.open_(args.path)
-    items = audit_workspace(idx, view=getattr(args, "view", "syn"))
+    if getattr(args, "org", False):
+        items = audit_org_dag(idx)
+    else:
+        items = audit_workspace(idx, view=getattr(args, "view", "syn"))
     fmt = getattr(args, "format", "text")
     if items or fmt != "text":
         print(format_diagnostics(items, fmt=fmt))
@@ -1137,6 +1147,9 @@ def cmd_solve(args) -> int:
             sys.stdout.write(payload)
     else:
         print(f"{BOLD}{snap.top}{OFF}  target={snap.target}  bus={snap.bus}  digest={snap.digest}")
+        if snap.checks:
+            chk_str = " ".join(f"{k}={v}" for k, v in sorted(snap.checks.items()))
+            print(f"  checks: {chk_str}")
         for d in snap.diagnostics:
             print(f"  [{d.get('level', 'info')}] {d.get('code')}: {d.get('message')}")
         if not snap.diagnostics:
@@ -1385,8 +1398,9 @@ def main(argv=None) -> int:
     up_p.add_argument("top")
     up_p.set_defaults(fn=cmd_update)
 
-    au_p = sub.add_parser("audit", help="流片许可证、成熟度与源码合规审计")
+    au_p = sub.add_parser("audit", help="流片许可证、成熟度、源码合规与跨仓 DAG 审计")
     au_p.add_argument("--view", default="syn", choices=["rtl", "sim", "fpga", "syn", "asic"])
+    au_p.add_argument("--org", action="store_true", help="执行全组织跨仓无环、层级与同名遮蔽审计")
     au_p.set_defaults(fn=cmd_audit)
 
     rp_p = sub.add_parser("reprotest", help="双路径可复现性逐字节校验")

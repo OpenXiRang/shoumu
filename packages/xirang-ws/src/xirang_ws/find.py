@@ -1,5 +1,6 @@
 """工作区：包在哪、有哪些（支持多层级递归工作区树）。"""
 import pathlib
+import yaml
 
 from xirang_core.manifest import Bad, Pkg
 
@@ -33,6 +34,16 @@ def index(search: list[pathlib.Path], ws: Workspace | None = None) -> dict[str, 
 
 def load_all(search: list[pathlib.Path]) -> dict[str, Pkg]:
     return _scan(search, strict=False)
+
+
+def load_org_index(path: pathlib.Path) -> dict[str, dict]:
+    """读取 OpenXiRang/index 的 packages.yaml 逻辑包名映射表。"""
+    f = path / "packages.yaml" if path.is_dir() else path
+    if not f.is_file():
+        return {}
+    doc = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+    pkgs = doc.get("packages")
+    return dict(pkgs) if isinstance(pkgs, dict) else {}
 
 
 def open_(paths) -> tuple[list[pathlib.Path], Workspace | None, dict[str, Pkg]]:
