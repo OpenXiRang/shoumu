@@ -1,0 +1,37 @@
+ecosystem: opentitan
+bus: tl-ul
+comportable_ips:
+  - { name: ibex, category: core, xirang_repo: ibex }
+  - { name: xbar_main, category: interconnect }
+  - { name: xbar_peri, category: interconnect }
+  - { name: aes, category: crypto }
+  - { name: hmac, category: crypto }
+  - { name: kmac, category: crypto }
+  - { name: otbn, category: crypto }
+  - { name: csrng, category: entropy }
+  - { name: edn, category: entropy }
+  - { name: entropy_src, category: entropy }
+  - { name: keymgr, category: security }
+  - { name: lc_ctrl, category: lifecycle }
+  - { name: otp_ctrl, category: nvm }
+  - { name: alert_handler, category: safety }
+  - { name: flash_ctrl, category: memory }
+  - { name: rom_ctrl, category: memory }
+  - { name: sram_ctrl, category: memory }
+  - { name: pwrmgr, category: power }
+  - { name: rstmgr, category: reset }
+  - { name: clkmgr, category: clock }
+  - { name: aon_timer, category: timer }
+  - { name: pinmux, category: io, xirang_repo: pinmux }
+  - { name: rv_dm, category: debug, xirang_repo: rvdbg }
+  - { name: rv_plic, category: irq, xirang_repo: plic }
+  - { name: rv_timer, category: timer, xirang_repo: timer }
+  - { name: spi_device, category: periph, xirang_repo: spis }
+  - { name: spi_host, category: periph, xirang_repo: spi }
+  - { name: i2c, category: periph, xirang_repo: i2c }
+  - { name: uart, category: periph, xirang_repo: uart }
+  - { name: usbdev, category: periph, xirang_repo: usb2 }
+  - { name: gpio, category: periph, xirang_repo: gpio }
+  - { name: pattgen, category: periph }
+  - { name: pwm, category: periph, xirang_repo: pwm }
+  - { name: sysrst_ctrl, category: system }
