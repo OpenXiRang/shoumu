@@ -1,0 +1,73 @@
+name: pulp
+version: 0.1.0
+spec: '0.3'
+kind: ip
+lang: sv
+identity:
+  slug: pulp-xirang
+  display_name: PULP ecosystem adapter
+  category: bridge
+  subcategories: [riscv, obi, regbus]
+  maturity: simulated
+  summary: OpenXiRang OBI to RegBus/APB bridge and platform catalog adapting PULPino, PULPissimo, Snitch, and CV32E40P.
+contract:
+  version: 1
+  ctrl: { shape: none, aw: 32, dw: 32 }
+params:
+  platform:
+    type: choice
+    values: [pulpino, pulpissimo, snitch, cv32e40p, redmule]
+    default: pulpissimo
+  protocol:
+    type: choice
+    values: [obi, regbus, apb]
+    default: obi
+  aw:
+    type: choice
+    values: [16, 32]
+    default: 32
+  dw:
+    type: choice
+    values: [32, 64]
+    default: 32
+  idw:
+    type: choice
+    values: [2, 4]
+    default: 4
+emit:
+- kind: foreign
+  lang: sv
+  top: obi_regbus_bridge
+  rtl: [rtl/obi_regbus_bridge.sv]
+  params:
+    AW: aw
+    DW: dw
+    IDW: idw
+  clock: { port: clk }
+  reset: { port: rst_n, active: low, sync: false }
+  ports:
+  - endpoint: obi
+    kind: physical
+    type: PulpOBI
+    map:
+      obi_req: obi_req
+      obi_gnt: obi_gnt
+      obi_we: obi_we
+      obi_be: obi_be
+      obi_addr: obi_addr
+      obi_wdata: obi_wdata
+      obi_aid: obi_aid
+      obi_rvalid: obi_rvalid
+      obi_rdata: obi_rdata
+      obi_rid: obi_rid
+      obi_err: obi_err
+tasks:
+  verify:
+    desc: Verify OBI to RegBus bridge in Verilator
+    run: bash htest/verify.sh {{out}}
+    timeout: 600
+test:
+  upstream:
+  - { name: verify, task: verify, timeout: 600 }
+targets:
+  foreign: { driver: foreign }

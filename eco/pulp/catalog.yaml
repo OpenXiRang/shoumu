@@ -1,0 +1,23 @@
+ecosystem: pulp
+platforms_and_cores:
+  - { name: cv32e40p, protocol: obi, xirang_repo: cv32e40p }
+  - { name: cv32e40x, protocol: obi }
+  - { name: cv32e40s, protocol: obi }
+  - { name: ibex, protocol: obi, xirang_repo: ibex }
+  - { name: cva6, protocol: axi4, xirang_repo: cva6 }
+  - { name: snitch, protocol: regbus }
+  - { name: pulpino, protocol: apb }
+  - { name: pulpissimo, protocol: obi }
+  - { name: pulp_cluster, protocol: obi }
+  - { name: cheshire, protocol: axi4 }
+  - { name: occamy, protocol: axi4 }
+  - { name: x_heep, protocol: obi }
+noc_and_accelerators:
+  - { name: floonoc, protocol: wide-axi4, rtl: rtl/floonoc_wide_router.sv }
+  - { name: redmule, protocol: obi }
+  - { name: ne16, protocol: obi, xirang_repo: ne16 }
+  - { name: neureka, protocol: obi }
+  - { name: ara, protocol: axi4 }
+  - { name: udma, protocol: apb }
+  - { name: idma, protocol: axi4 }
+  - { name: cvfpu, protocol: native }
