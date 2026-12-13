@@ -4,7 +4,7 @@ import json
 import pathlib
 import shutil
 
-from xirang_core.lock import write_lock
+from xirang_core.lock import make_lock, resolve_deps, write_lock
 from xirang_core.manifest import Bad, Pkg
 from xirang_gen.check import check_bsv_shadowing, check_dip_purity, check_tech_purity
 
@@ -60,7 +60,8 @@ def update_lock(pkg: Pkg, pkgs: dict[str, Pkg]) -> dict:
     """更新装配锁文件并返回变更摘要。"""
     p = pkg.root / "xirang.lock"
     old = p.read_text(encoding="utf-8") if p.is_file() else ""
-    write_lock(pkg, pkgs)
+    resolved = resolve_deps(pkg, pkgs)
+    write_lock(make_lock(pkg, resolved, pkg.root.parent), p)
     new = p.read_text(encoding="utf-8")
     return {"lockfile": str(p), "changed": old != new}
 

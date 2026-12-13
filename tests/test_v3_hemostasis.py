@@ -185,3 +185,17 @@ emit:
     with pytest.raises(Bad):
         Pkg(core)
     assert cli_main(["-p", str(tmp_path), "audit", "--org"]) == 0
+
+
+def test_update_lock_writes_valid_lockfile(tmp_path):
+    """xirang update 应正确生成并刷新 xirang.lock（回归修复 write_lock 参数错位）。"""
+    from xirang.cli import main as cli_main
+
+    lib = tmp_path / "xrabi"
+    lib.mkdir()
+    (lib / "ip.yaml").write_text("name: xrabi\nversion: 0.1.0\nspec: '2.0'\nkind: library\nlayer: L1\n", encoding="utf-8")
+    app = tmp_path / "demo"
+    app.mkdir()
+    (app / "ip.yaml").write_text("name: demo\nversion: 0.1.0\nspec: '2.0'\nkind: ip\nlayer: L4\ndeps:\n  xrabi: ^0.1\n", encoding="utf-8")
+    assert cli_main(["-p", str(tmp_path), "update", "demo"]) == 0
+    assert (app / "xirang.lock").is_file()
