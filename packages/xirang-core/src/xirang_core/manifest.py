@@ -176,8 +176,9 @@ def _isbool(spec: dict) -> bool:
 class Pkg:
     """一个包的清单。有 instances 就是装配，没有就是叶子 IP。"""
 
-    def __init__(self, root: pathlib.Path):
+    def __init__(self, root: pathlib.Path, *, check_files: bool = True):
         self.root = root
+        self._check_files = check_files
         self.ip = load(root / "ip.yaml")
         self.name = self.ip.get("name") or root.name
         self.path = str(root / "ip.yaml")
@@ -451,7 +452,7 @@ class Pkg:
                 if not t.get(k):
                     raise Bad(f"{self.path}: test.upstream 的每一项都要写 {k}")
             for f in t["files"]:
-                if not (self.root / f).is_file():
+                if self._check_files and not (self.root / f).is_file():
                     raise Bad(f"{self.path}: test.upstream {t['name']} "
                               f"列了树上没有的 {f}")
 
@@ -714,7 +715,7 @@ class Pkg:
                 continue
             f = f if isinstance(f, str) else f[k]
             # 写了 setup 的，缺的文件是它要生成的：跑 setup 本身要先读得了清单
-            if f in made or e.get("setup") or (self.root / f).is_file():
+            if not self._check_files or f in made or e.get("setup") or (self.root / f).is_file():
                 continue
             # 生成器类的上游：RTL 要先跑一遍对方的脚本才存在。
             # 报「树上没有」等于把人晾在那里，要说清先跑什么

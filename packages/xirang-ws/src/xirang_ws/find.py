@@ -11,7 +11,7 @@ def roots(paths) -> list[pathlib.Path]:
     return [pathlib.Path(p).resolve() for p in (paths or ["."])]
 
 
-def _scan(search: list[pathlib.Path], strict: bool) -> dict[str, Pkg]:
+def _scan(search: list[pathlib.Path], strict: bool, *, check_files: bool = True) -> dict[str, Pkg]:
     out: dict[str, Pkg] = {}
     for d in search:
         if not d.is_dir():
@@ -19,16 +19,16 @@ def _scan(search: list[pathlib.Path], strict: bool) -> dict[str, Pkg]:
         for p in sorted(d.iterdir()) if strict else d.iterdir():
             if not (p / "ip.yaml").exists():
                 continue
-            pk = Pkg(p)
+            pk = Pkg(p, check_files=check_files)
             if strict and pk.name in out and out[pk.name].root != p:
                 raise Bad(f"包名 {pk.name} 出现两次：{out[pk.name].root} 与 {p}")
             out[pk.name] = pk
     return out
 
 
-def index(search: list[pathlib.Path], ws: Workspace | None = None) -> dict[str, Pkg]:
+def index(search: list[pathlib.Path], ws: Workspace | None = None, *, check_files: bool = True) -> dict[str, Pkg]:
     scan = list(dict.fromkeys([*search, *(ws.all_roots() if ws else [])]))
-    got = _scan(scan, strict=True)
+    got = _scan(scan, strict=True, check_files=check_files)
     return {n: p for n, p in got.items() if ws.wanted(n)} if ws else got
 
 
@@ -46,8 +46,8 @@ def load_org_index(path: pathlib.Path) -> dict[str, dict]:
     return dict(pkgs) if isinstance(pkgs, dict) else {}
 
 
-def open_(paths) -> tuple[list[pathlib.Path], Workspace | None, dict[str, Pkg]]:
+def open_(paths, *, check_files: bool = True) -> tuple[list[pathlib.Path], Workspace | None, dict[str, Pkg]]:
     """一次把搜索路径、工作区树与包索引都拿到。命令入口用这一个就够。"""
     search = roots(paths)
     ws = find_ws(search)
-    return search, ws, index(search, ws)
+    return search, ws, index(search, ws, check_files=check_files)

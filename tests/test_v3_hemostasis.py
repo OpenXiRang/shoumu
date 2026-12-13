@@ -147,3 +147,41 @@ def test_audit_org_dag_and_index_loader(tmp_path: pathlib.Path):
     idx_file.write_text("index: 1\npackages:\n  cache:\n    repo: ipcoh\n    subdir: packages/cache\n", encoding="utf-8")
     loaded = load_org_index(idx_file)
     assert loaded["cache"]["repo"] == "ipcoh"
+
+
+def test_audit_org_allows_unchecked_out_foreign_submodules(tmp_path):
+    """audit --org 在未拉取上游黑盒子模块时仍能校验组织 DAG，而普通打开继续拦缺文件。"""
+    import pytest
+    from xirang.cli import main as cli_main
+    from xirang_core.manifest import Bad, Pkg
+
+    core = tmp_path / "fcore"
+    core.mkdir()
+    (core / "ip.yaml").write_text(
+        """name: fcore
+version: 0.1.0
+spec: '2.0'
+kind: ip
+layer: L4
+lang: verilog
+socket:
+  kind: core
+  tier: M
+emit:
+- kind: foreign
+  lang: verilog
+  top: fcore_top
+  rtl:
+  - third_party/upstream/fcore_top.v
+  ports:
+  - endpoint: irq
+    kind: event
+    role: sink
+    map:
+      ext: irq_i
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(Bad):
+        Pkg(core)
+    assert cli_main(["-p", str(tmp_path), "audit", "--org"]) == 0

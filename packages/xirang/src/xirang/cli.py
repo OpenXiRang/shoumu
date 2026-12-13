@@ -1059,7 +1059,7 @@ def cmd_update(args) -> int:
 def cmd_audit(args) -> int:
     from xirang_core.diag import format_diagnostics
     from xirang_ws.supply import audit_org_dag, audit_workspace
-    _, _, idx = find.open_(args.path)
+    _, _, idx = find.open_(args.path, check_files=not getattr(args, "org", False))
     if getattr(args, "org", False):
         items = audit_org_dag(idx)
     else:
