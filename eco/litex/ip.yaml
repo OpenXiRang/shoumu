@@ -1,0 +1,71 @@
+name: litex
+version: 0.1.0
+spec: '0.3'
+kind: ip
+lang: sv
+identity:
+  slug: litex-xirang
+  display_name: LiteX ecosystem adapter
+  category: bridge
+  subcategories: [wishbone, csr]
+  maturity: simulated
+  summary: OpenXiRang Wishbone B4 and LiteX CSR bridge adapting LiteDRAM, LiteEth, LiteSPI, and LiteSDCard IPs.
+contract:
+  version: 1
+  ctrl: { shape: none, aw: 32, dw: 32 }
+params:
+  ip:
+    type: choice
+    values: [litedram, liteeth, litespi, litesdcard, csr_bank]
+    default: csr_bank
+  bus:
+    type: choice
+    values: [wishbone, axi4lite]
+    default: wishbone
+  aw:
+    type: choice
+    values: [16, 32]
+    default: 32
+  dw:
+    type: choice
+    values: [32, 64]
+    default: 32
+  csrDw:
+    type: choice
+    values: [8, 16, 32]
+    default: 32
+emit:
+- kind: foreign
+  lang: sv
+  top: wb_xirang_bridge
+  rtl: [rtl/wb_xirang_bridge.sv]
+  params:
+    AW: aw
+    DW: dw
+    CSR_DW: csrDw
+  clock: { port: clk }
+  reset: { port: rst_n, active: low, sync: false }
+  ports:
+  - endpoint: wb
+    kind: physical
+    type: WishboneB4
+    map:
+      wb_cyc: wb_cyc
+      wb_stb: wb_stb
+      wb_we: wb_we
+      wb_sel: wb_sel
+      wb_adr: wb_adr
+      wb_dat_w: wb_dat_w
+      wb_dat_r: wb_dat_r
+      wb_ack: wb_ack
+      wb_err: wb_err
+tasks:
+  verify:
+    desc: Verify Wishbone B4 to XiRang bridge in Verilator
+    run: bash htest/verify.sh {{out}}
+    timeout: 600
+test:
+  upstream:
+  - { name: verify, task: verify, timeout: 600 }
+targets:
+  foreign: { driver: foreign }

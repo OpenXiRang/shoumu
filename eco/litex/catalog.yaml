@@ -1,0 +1,31 @@
+ecosystem: litex
+cores:
+  - vexriscv
+  - vexiiriscv
+  - naxriscv
+  - picorv32
+  - serv
+  - femtorv
+  - cva6
+  - ibex
+  - rocket
+  - microwatt
+  - blackparrot
+  - mor1kx
+  - lm32
+  - minerva
+  - kianv
+ips:
+  - { name: litedram, bus: wishbone, category: memory }
+  - { name: liteeth, bus: wishbone, category: network }
+  - { name: litespi, bus: wishbone, category: storage }
+  - { name: litesdcard, bus: wishbone, category: storage }
+  - { name: litepcie, bus: wishbone, category: highspeed }
+  - { name: litesata, bus: wishbone, category: storage }
+  - { name: liteiclink, bus: csr, category: serdes }
+  - { name: litescope, bus: csr, category: debug }
+  - { name: litehyperbus, bus: wishbone, category: memory }
+  - { name: litejesd204b, bus: csr, category: serdes }
+  - { name: liteusb, bus: wishbone, category: highspeed }
+  - { name: litevideo, bus: wishbone, category: media }
+  - { name: csr_bank, bus: wishbone, rtl: rtl/litex_csr_bank.sv }
