@@ -547,3 +547,16 @@ def elaborates(pkg: Pkg, vals) -> list[str]:
     if got.errs:
         return [f"{c} {t}"[:200] for c, t in got.errs[:1]]
     return [f"{c} {m}" for c, m in _zero(e, got.ports) + _probes(pkg, vals, probes, got.probes)]
+
+
+def check_dangling_inputs(ports: dict, wired: set[str], *, pkg_name: str = "foreign",
+                          exempt: set[str] | None = None) -> list[str]:
+    """核对展平后的外语言黑盒输入端口：未接线也未豁免的输入在回执中显式报错。"""
+    skip = {"clk", "rst", "rst_n", "reset", "reset_n"} | (exempt or set())
+    missing = sorted(
+        pname for pname, p in ports.items()
+        if getattr(p, "direction", "") == "in" and pname not in wired and pname not in skip
+    )
+    if not missing:
+        return []
+    return [f"XR-FGN-002 {pkg_name}: 展平后存在悬空未接输入端口 {missing}"]

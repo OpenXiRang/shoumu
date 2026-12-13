@@ -43,19 +43,22 @@ def test_xr_pkg_001_shadowing_positive_and_negative(tmp_path: pathlib.Path):
     assert len(errs) == 1 and "XR-PKG-001" in errs[0] and "RegIf" in errs[0]
 
 
-def test_xr_drv_001_planned_driver_rejected(tmp_path: pathlib.Path):
+def test_xr_drv_001_planned_driver_rejected(tmp_path: pathlib.Path, monkeypatch):
+    from xirang_core import ext
+
+    monkeypatch.setitem(ext.REGISTRY.drivers, "circt", ext.DriverSpec(name="circt", maturity="planned"))
     planned = Pkg(_w(
-        tmp_path / "demo_am",
-        {"name": "demo_am", "version": "0.1.0", "spec": "2.0", "kind": "ip", "lang": "amaranth"},
-        {"hwsrc/top.py": "# placeholder\n"},
+        tmp_path / "demo_pl",
+        {"name": "demo_pl", "version": "0.1.0", "spec": "2.0", "kind": "ip", "lang": "circt"},
+        {"hwsrc/top.mlir": "// placeholder\n"},
     ))
     native = Pkg(_w(
         tmp_path / "demo_bsv",
-        {"name": "demo_bsv", "version": "0.1.0", "spec": "2.0", "kind": "ip", "lang": ["bsv", "bh"]},
+        {"name": "demo_bsv", "version": "0.1.0", "spec": "2.0", "kind": "ip", "lang": ["bsv", "bh", "amaranth"]},
         {"hwsrc/Top.bsv": "package Top; endpackage\n"},
     ))
     errs = check_driver_maturity(planned)
-    assert len(errs) == 1 and "XR-DRV-001" in errs[0] and "amaranth" in errs[0]
+    assert len(errs) == 1 and "XR-DRV-001" in errs[0] and "circt" in errs[0]
     assert check_driver_maturity(native) == []
 
 

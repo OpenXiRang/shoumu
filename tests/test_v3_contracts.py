@@ -385,3 +385,89 @@ def test_annotate_workspace_target_price(tmp_path):
     annotate(res, pkgs, lenient=True)
     assert res.unpriced == []
     assert res.area_um2 == 1234.5
+
+
+def test_sched_comb_loop_and_noc_vc_negative():
+    from xirang_solve.noc import verify_vc_stratification
+    from xirang_solve.sched import analyze_comb_loops
+
+    # Positive acyclic graph passes XR-SCHED-003
+    ok_rep = analyze_comb_loops(
+        {"cpu": {"ctrl": {"req_to_rdy": False, "rdy_to_req": False}}},
+        [{"from": "cpu.ctrl", "to": "mem.ctrl"}],
+    )
+    assert ok_rep.ok and ok_rep.cycles == ()
+
+    # Negative combinational loop triggers XR-SCHED-003 and identifies cut points
+    bad_rep = analyze_comb_loops(
+        {
+            "a": {"ctrl": {"req_to_rdy": True, "rdy_to_req": True}},
+            "b": {"ctrl": {"req_to_rdy": True, "rdy_to_req": True}},
+        },
+        [{"from": "a.ctrl", "to": "b.ctrl"}],
+    )
+    assert not bad_rep.ok
+    assert any(d["code"] == "XR-SCHED-003" for d in bad_rep.diagnostics)
+    assert len(bad_rep.cuts) >= 1
+
+    # Negative VC inversion triggers XR-NOC-001
+    noc_ok = verify_vc_stratification(
+        {"coherent": True, "sink_drain": True, "vc_classes": {"req": 0, "probe": 1, "grant": 2, "finish": 3}},
+        ctx_name="noc_ok",
+    )
+    assert noc_ok == []
+    noc_bad = verify_vc_stratification(
+        {"coherent": True, "sink_drain": True, "vc_classes": {"req": 2, "probe": 1, "grant": 2, "finish": 3}},
+        ctx_name="noc_bad",
+    )
+    assert any(d["code"] == "XR-NOC-001" for d in noc_bad)
+
+
+def test_polyglot_drivers_and_dangling_foreign_inputs(tmp_path, monkeypatch):
+    from xirang_back.polyglot_drivers import POLYGLOT_DRIVERS
+    from xirang_back.sv import Port
+    from xirang_back.tools import ToolError
+    from xirang_core import ext
+    from xirang_gen.check import check_driver_maturity
+    from xirang_gen.foreign import check_dangling_inputs
+    from xirang_gen.polyglot import emit_abi_header
+
+    # All 4 previously planned drivers are now registered as integrated with build_fn
+    for drv in POLYGLOT_DRIVERS:
+        spec = ext.REGISTRY.drivers[drv.name]
+        assert spec.maturity == "integrated"
+        assert spec.build_fn is not None
+
+    # All 11 PolyglotABI languages emit non-empty ABI headers
+    p = _write_pkg(tmp_path / "demo_ip", {
+        "name": "demo_ip", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L4", "lang": "veryl",
+        "contract": {"version": 1, "ctrl": {"shape": "flat", "aw": 12, "dw": 32}},
+    })
+    pkg = Pkg(p)
+    assert check_driver_maturity(pkg) == []
+    for lang in ("bsv", "bh", "verilog", "sv", "vhdl", "chisel", "spinal", "veryl", "amaranth", "clash", "circt"):
+        hdr = emit_abi_header(pkg, lang, {})
+        assert "demo_ip" in hdr or "DemoIp" in hdr
+
+    # Planned driver without build_fn is still rejected by XR-DRV-001
+    monkeypatch.setitem(ext.REGISTRY.drivers, "clash", ext.DriverSpec(name="clash", maturity="planned"))
+    p2 = _write_pkg(tmp_path / "bad_lang", {
+        "name": "bad_lang", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L4", "lang": "clash",
+    })
+    assert any("XR-DRV-001" in msg for msg in check_driver_maturity(Pkg(p2)))
+
+    # Missing external CLI raises ToolError cleanly instead of silent pass
+    if not POLYGLOT_DRIVERS[0].available():
+        with pytest.raises(ToolError):
+            POLYGLOT_DRIVERS[0].elaborate(tmp_path, tmp_path / "out")
+
+    # Dangling input check catches unwired foreign input ports
+    ports = {
+        "clk": Port("clk", "in", 1),
+        "rst_n": Port("rst_n", "in", 1),
+        "rx_data": Port("rx_data", "in", 8),
+        "tx_data": Port("tx_data", "out", 8),
+    }
+    assert check_dangling_inputs(ports, {"rx_data"}, pkg_name="uart_fgn") == []
+    errs = check_dangling_inputs(ports, set(), pkg_name="uart_fgn")
+    assert len(errs) == 1 and "rx_data" in errs[0]
