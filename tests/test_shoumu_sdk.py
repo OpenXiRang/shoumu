@@ -212,3 +212,8 @@ def test_shoumu_multi_ip_cross_gcc_dtc_and_rustc(tmp_path):
             check=True,
         )
         assert rlib.is_file()
+
+    zig = shutil.which("zig") or str(pathlib.Path.home() / ".local/bin/zig")
+    if pathlib.Path(zig).is_file():
+        for zf in (root / "zig/src/root.zig", root / "zig/build.zig"):
+            subprocess.run([zig, "ast-check", str(zf)], check=True)

@@ -9,7 +9,9 @@ from collections.abc import Sequence
 import dataclasses
 import pathlib
 import shutil
+import importlib.util
 import subprocess
+import sys
 from typing import Any
 
 from .tools import ToolError
@@ -23,9 +25,15 @@ class _CmdDriver:
     hint: str
 
     def available(self) -> bool:
+        if self.name == "amaranth":
+            return importlib.util.find_spec("amaranth") is not None
         return any(shutil.which(t) is not None for t in self.tools)
 
     def _exe(self) -> str:
+        if self.name == "amaranth":
+            if importlib.util.find_spec("amaranth") is None:
+                raise ToolError(f"{self.name} 驱动缺少 Python amaranth 包（{self.hint}）")
+            return sys.executable
         for t in self.tools:
             if found := shutil.which(t):
                 return found
@@ -50,7 +58,7 @@ class _CmdDriver:
         if self.name == "veryl":
             return [exe, "build", *extra_args]
         if self.name == "amaranth":
-            return [exe, "-m", "amaranth", *extra_args]
+            return [exe, *extra_args]
         if self.name == "clash":
             return [exe, "--verilog", "-outputdir", str(out_dir), *extra_args]
         if pathlib.Path(exe).name.startswith("firtool"):
