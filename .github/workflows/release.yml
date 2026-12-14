@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,7 +45,7 @@ jobs:
       - run: uv run ruff check .
 
       - name: 建 wheel
-        run: uv build --package xirang
+        run: uv build --all-packages
 
       - name: wheel 里真的有模板吗
         run: |

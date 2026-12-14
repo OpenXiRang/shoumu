@@ -1,8 +1,8 @@
-# 息壤的工作区。八个包同仓，改动的驱动力各不相同——分包的理由写在
+# 息壤的工作区。九个包同仓，改动的驱动力各不相同——分包的理由写在
 # packages/<包>/pyproject.toml 的 description 里，一句话一个。
 [project]
 name = "xirang-dev"
-version = "0.1.0"
+version = "0.3.0"
 description = "XiRang workspace root"
 requires-python = ">=3.14"
 dependencies = ["xirang"]

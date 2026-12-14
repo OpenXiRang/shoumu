@@ -1174,8 +1174,14 @@ def cmd_abi(args) -> int:
 
 def main(argv=None) -> int:
     # 长命令 xirang、短命令 ran 是同一个入口，用哪个名字调就报哪个名字
+    from importlib.metadata import PackageNotFoundError, version as _pkg_version
+    try:
+        _ver = _pkg_version("xirang")
+    except PackageNotFoundError:
+        _ver = "0.3.0"
     ap = argparse.ArgumentParser(prog=pathlib.Path(sys.argv[0]).name or "xirang",
                                  description="XiRang / 息壤")
+    ap.add_argument("-V", "--version", action="version", version=f"%(prog)s {_ver}")
     ap.add_argument("-p", "--path", action="append", help="包搜索路径，可多次给")
     ap.add_argument("--plugin", action="append", default=[],
                     help="加载插件模块或 .py 文件，可多次给")

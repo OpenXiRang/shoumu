@@ -4,10 +4,31 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xirang-out"
-version = "0.1.0"
-description = "XiRang projections: the model rendered into other people's formats"
+version = "0.3.0"
+description = "Projections for XiRang: IP-XACT, SystemRDL, DTS, SVD, ShouMu SDK, and constraints"
+license = "MIT OR Apache-2.0 OR MulanPSL-2.0"
+authors = [{ name = "OpenXiRang Contributors" }]
 requires-python = ">=3.14"
-dependencies = ['xirang-core', 'xirang-gen', 'pyyaml', 'kconfiglib']
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+]
+dependencies = [
+    "xirang-core>=0.3.0,<0.4",
+    "xirang-gen>=0.3.0,<0.4",
+    "pyyaml",
+    "kconfiglib",
+]
+
+[project.urls]
+Homepage = "https://openxirang.github.io"
+Repository = "https://github.com/OpenXiRang/xirang"
+Issues = "https://github.com/OpenXiRang/xirang/issues"
+Documentation = "https://github.com/OpenXiRang/xrspec"
 
 [tool.setuptools.packages.find]
 where = ["src"]
