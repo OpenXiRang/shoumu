@@ -7,9 +7,22 @@ from ..ir import DeviceModel, RegModel, SocModel
 from ..registry import backend
 
 
+_ZIG_KW = {
+    "align", "allowzero", "and", "anyframe", "anytype", "asm", "async", "await",
+    "break", "catch", "comptime", "const", "continue", "defer", "else", "enum",
+    "errdefer", "error", "export", "extern", "fn", "for", "if", "inline",
+    "noalias", "noinline", "nosuspend", "opaque", "or", "orelse", "packed", "pub",
+    "resume", "return", "linksection", "struct", "suspend", "switch", "test",
+    "threadlocal", "try", "type", "union", "unreachable", "usingnamespace",
+    "var", "volatile", "while",
+}
+
+
 def _ident(name: str) -> str:
     s = re.sub(r"[^a-zA-Z0-9_]", "_", name)
-    return f"r_{s}" if (not s or s[0].isdigit()) else s
+    if not s or s[0].isdigit():
+        s = f"r_{s}"
+    return f"{s}_" if s.lower() in _ZIG_KW else s
 
 
 def _pascal(name: str) -> str:
