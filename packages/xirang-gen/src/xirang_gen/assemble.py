@@ -300,7 +300,7 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
     if raw_exp is not None and isinstance(raw_exp, dict):
         for tidx, (tref, tval) in enumerate((raw_exp.get("tie") or {}).items()):
             wires += [f"  rule tie_{tidx};", f"    {tref}({_lit(tval) if isinstance(tval, bool) else tval});", "  endrule", ""]
-    names = {i.name for i in res.instances}
+    names = {i.name for i in _flatten_leaf_instances(res.instances)} | {i.name for i in res.instances}
     all_decl_names = {s.get("name") for s in root.ip.get("instances") or []}
     # 发起口接会停顿的目标：四个方法的握手，是 mkPipe 一个模块的事，
     # 不是一条方法调用，所以跟 connect 分开写。

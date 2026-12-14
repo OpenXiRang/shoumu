@@ -487,6 +487,7 @@ def test_l5_subsystem_flatten_assemble(tmp_path):
     })
     soc = _write_pkg(tmp_path / "soc_l5", {
         "name": "soc-l5", "version": "0.1.0", "spec": "2.0", "layer": "L6", "bus": "apb4",
+        "connect": [{"to": "plat_uart0.tx_en", "args": ["True"]}],
     })
     pkgs = {"uart": Pkg(uart), "xrsubsys": Pkg(subsys), "soc-l5": Pkg(soc)}
     res = Resolved(
@@ -505,3 +506,4 @@ def test_l5_subsystem_flatten_assemble(tmp_path):
     bsv = assemble(res, pkgs, "mkSocL5")
     assert "plat_uart0" in bsv
     assert "20001000" in bsv
+    assert "plat_uart0.tx_en(True)" in bsv
