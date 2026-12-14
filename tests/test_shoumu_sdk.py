@@ -217,3 +217,53 @@ def test_shoumu_multi_ip_cross_gcc_dtc_and_rustc(tmp_path):
     if pathlib.Path(zig).is_file():
         for zf in (root / "zig/src/root.zig", root / "zig/build.zig"):
             subprocess.run([zig, "ast-check", str(zf)], check=True)
+
+
+def test_shoumu_l5_flattening_and_smu_cli(tmp_path, capsys):
+    from xirang.smu import main as smu_main
+
+    ws = tmp_path / "ws"
+    _mk_pkg(ws / "sram", {
+        "name": "sram", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L4",
+        "params": {"words": {"type": "int", "default": 256}},
+        "dt": {"node": "memory"},
+    })
+    uart = _mk_pkg(ws / "uart", {
+        "name": "uart", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L4",
+        "dt": {"compatible": ["riscv,uart0"]},
+    }, regmap={
+        "ip": "uart", "width": 32, "base": "0x10000000",
+        "regs": [{"name": "DIV", "offset": "0x18", "width": 32, "desc": "baud", "fields": [{"name": "div", "bits": "15:0", "sw": "rw"}]}],
+    })
+    _mk_pkg(ws / "xrsubsys", {
+        "name": "xrsubsys", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L5",
+        "instances": [{"name": "uart0", "of": "uart", "addr": 0x20000}],
+        "deps": {"uart": "^0.1"},
+    })
+    _mk_pkg(ws / "soc-l5", {
+        "name": "soc-l5", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L6",
+        "instances": [
+            {"name": "mem", "of": "sram", "addr": 0x80000000},
+            {"name": "plat", "of": "xrsubsys", "addr": 0x02000000},
+        ],
+        "deps": {"sram": "^0.1", "xrsubsys": "^0.1"},
+    })
+
+    assert smu_main(["-p", str(ws), "info", "soc-l5"]) == 0
+    out_info = capsys.readouterr().out
+    assert "plat_uart0" in out_info
+    assert "0x02020000" in out_info
+
+    unpack_dir = tmp_path / "out_bsp"
+    assert smu_main(["-p", str(ws), "unpack", "soc-l5", "-o", str(unpack_dir)]) == 0
+    bsp = unpack_dir / "soc_l5_bsp"
+    soc_h = (bsp / "include/soc.h").read_text(encoding="utf-8")
+    assert "#define PLAT_UART0_BASE 0x02020000u" in soc_h
+    assert "#define PLAT_BASE" not in soc_h
+    zig_root = (bsp / "zig/src/root.zig").read_text(encoding="utf-8")
+    assert "pub const plat_uart0_base: usize = 0x02020000;" in zig_root
+    svd_txt = (bsp / "svd/soc.svd").read_text(encoding="utf-8")
+    assert "<name>PLAT_UART0</name>" in svd_txt
+    periph = ET.fromstring(svd_txt).find("./peripherals/peripheral[name='PLAT_UART0']")
+    assert periph is not None and int(periph.findtext("baseAddress"), 0) == 0x02020000
+    _ = uart

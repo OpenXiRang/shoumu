@@ -404,10 +404,10 @@ for _drv, _mat, _ddesc in (
     ("vhdl", "integrated", "IEEE 1076 VHDL-2008/2019 frontend driver"),
     ("chisel", "integrated", "Chisel / FIRRTL compiler driver"),
     ("spinal", "integrated", "SpinalHDL Scala generator driver"),
-    ("veryl", "planned", "Veryl hardware description compiler driver"),
-    ("amaranth", "planned", "Amaranth Python HDL elaboration driver"),
+    ("veryl", "integrated", "Veryl hardware description compiler driver"),
+    ("amaranth", "integrated", "Amaranth Python HDL elaboration driver"),
     ("clash", "integrated", "Clash Haskell-to-HDL compiler driver"),
-    ("circt", "planned", "CIRCT / MLIR / ESI lowering driver"),
+    ("circt", "integrated", "CIRCT / MLIR / ESI lowering driver"),
 ):
     REGISTRY.register_driver(DriverSpec(name=_drv, maturity=_mat, desc=_ddesc), override=True)
 

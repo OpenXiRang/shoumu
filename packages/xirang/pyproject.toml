@@ -44,6 +44,8 @@ Documentation = "https://github.com/OpenXiRang/xrspec"
 [project.scripts]
 xirang = "xirang.cli:main"
 ran = "xirang.cli:main"
+smu = "xirang.smu:main"
+shoumu = "xirang.smu:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

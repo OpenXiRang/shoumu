@@ -44,16 +44,26 @@ def _size(pkg, dt: dict, knobs: dict, window: int | None) -> int:
     return 1 << aw if aw else 0
 
 
+def _flatten(instances, prefix: str = "", base_addr: int = 0):
+    for inst in instances:
+        eff_name = f"{prefix}_{inst.name}" if prefix else inst.name
+        eff_addr = (base_addr + inst.addr) if inst.addr is not None else (base_addr if prefix else None)
+        if getattr(inst, "children", None):
+            yield from _flatten(inst.children, eff_name, eff_addr or 0)
+        else:
+            yield eff_name, eff_addr, inst
+
+
 def devices(ctx: Ctx) -> list[Dev]:
     out = []
-    for _, i in ctx.res.walk():
+    for eff_name, eff_addr, i in _flatten(ctx.res.instances):
         p = ctx.pkgs.get(i.of)
         if p is None:
             continue
         knobs = {k: v.value for k, v in i.values.items()}
         dt = p.ip.get("dt") or {}
         out.append(Dev(
-            i.name, i.of, i.addr, _size(p, dt, knobs, i.size), knobs, p, dt,
+            eff_name, i.of, eff_addr, _size(p, dt, knobs, i.size), knobs, p, dt,
             space=getattr(i, "space", "mmio"),
             bar=getattr(i, "bar", None),
             bdf=getattr(i, "bdf", None),
