@@ -6,7 +6,7 @@ import shutil
 import subprocess
 
 import pytest
-from xirang_back.polyglot_drivers import AmaranthDriver, VerylDriver
+from xirang_back.polyglot_drivers import AmaranthDriver, ClashDriver, VerylDriver
 
 
 def _find_tool(name: str) -> str | None:
@@ -129,3 +129,25 @@ def test_vhdl_ghdl_real_sim(tmp_path):
     subprocess.run([ghdl, "-e", "--std=08", "xr_smoke_tb"], cwd=tmp_path, check=True)
     proc = subprocess.run([ghdl, "-r", "--std=08", "xr_smoke_tb"], cwd=tmp_path, check=True, capture_output=True, text=True)
     assert "GHDL_OK" in (proc.stdout + proc.stderr)
+
+
+@pytest.mark.skipif(_find_tool("clash") is None, reason="clash not installed")
+def test_clash_live_elaboration(tmp_path):
+    src_dir = tmp_path / "src"
+    out_dir = tmp_path / "out"
+    src_dir.mkdir(parents=True, exist_ok=True)
+    hs_file = src_dir / "XrAdd.hs"
+    hs_file.write_text(
+        "module XrAdd where\n"
+        "import Clash.Prelude\n"
+        "topEntity :: Unsigned 8 -> Unsigned 8 -> Unsigned 8\n"
+        "topEntity a b = a + b\n",
+        encoding="utf-8",
+    )
+    res = ClashDriver.elaborate(src_dir, out_dir, extra_args=[str(hs_file)])
+    assert res["rc"] == 0
+    v_files = list(out_dir.rglob("*.v"))
+    assert v_files, f"no Verilog generated under {out_dir}"
+    assert any("topEntity" in f.read_text(encoding="utf-8") for f in v_files)
+    if verilator := shutil.which("verilator"):
+        subprocess.run([verilator, "--lint-only", *[str(f) for f in v_files]], check=True)

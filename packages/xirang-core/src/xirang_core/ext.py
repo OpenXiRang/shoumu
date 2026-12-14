@@ -406,7 +406,7 @@ for _drv, _mat, _ddesc in (
     ("spinal", "integrated", "SpinalHDL Scala generator driver"),
     ("veryl", "planned", "Veryl hardware description compiler driver"),
     ("amaranth", "planned", "Amaranth Python HDL elaboration driver"),
-    ("clash", "planned", "Clash Haskell-to-HDL compiler driver"),
+    ("clash", "integrated", "Clash Haskell-to-HDL compiler driver"),
     ("circt", "planned", "CIRCT / MLIR / ESI lowering driver"),
 ):
     REGISTRY.register_driver(DriverSpec(name=_drv, maturity=_mat, desc=_ddesc), override=True)
