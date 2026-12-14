@@ -53,6 +53,10 @@ class _CmdDriver:
             return [exe, "-m", "amaranth", *extra_args]
         if self.name == "clash":
             return [exe, "--verilog", "-outputdir", str(out_dir), *extra_args]
+        if pathlib.Path(exe).name.startswith("firtool"):
+            if "--verilog" in extra_args:
+                return [exe, *extra_args]
+            return [exe, "--split-verilog", "-o", str(out_dir), *extra_args]
         return [exe, "--export-verilog", "-o", str(out_dir), *extra_args]
 
 

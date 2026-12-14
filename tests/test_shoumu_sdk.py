@@ -101,3 +101,114 @@ def test_shoumu_bundle_end_to_end_and_gcc_compile(tmp_path):
             [gcc, "-Wall", "-Werror", "-fsyntax-only", f"-I{root / 'include'}", str(smoke)],
             check=True,
         )
+def test_shoumu_multi_ip_cross_gcc_dtc_and_rustc(tmp_path):
+    sram = _mk_pkg(tmp_path / "sram", {
+        "name": "sram", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L4",
+        "params": {"words": {"type": "int", "default": 4096}},
+        "dt": {"node": "memory"},
+    })
+    plic = _mk_pkg(tmp_path / "plic", {
+        "name": "plic", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L4",
+        "dt": {"compatible": ["riscv,plic0"]},
+    })
+    uart = _mk_pkg(tmp_path / "uart", {
+        "name": "uart", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L4",
+        "dt": {"node": "serial", "compatible": ["ns16550a"]},
+    }, regmap={
+        "ip": "uart", "base": 0x10000000, "size": 0x100,
+        "regs": [{"name": "ctrl", "offset": 0x0, "width": 32, "fields": [
+            {"name": "en", "bits": "0:0", "sw": "rw", "reset": 0},
+        ]}],
+    })
+    gpio = _mk_pkg(tmp_path / "gpio", {
+        "name": "gpio", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L4",
+        "dt": {"compatible": ["sifive,gpio0"]},
+    }, regmap={
+        "ip": "gpio", "base": 0x10010000, "size": 0x100,
+        "regs": [{"name": "data", "offset": 0x0, "width": 32, "fields": [
+            {"name": "out", "bits": "31:0", "sw": "rw", "reset": 0},
+        ]}],
+    })
+    timer = _mk_pkg(tmp_path / "timer", {
+        "name": "timer", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L4",
+        "dt": {"compatible": ["riscv,clint0"]},
+    }, regmap={
+        "ip": "timer", "base": 0x10020000, "size": 0x100,
+        "regs": [{"name": "cnt", "offset": 0x0, "width": 32, "fields": [
+            {"name": "val", "bits": "31:0", "sw": "r", "reset": 0},
+        ]}],
+    })
+    soc = _mk_pkg(tmp_path / "soc_mcu", {
+        "name": "soc-mcu", "version": "0.1.0", "spec": "2.0", "layer": "L6", "bus": "apb4",
+        "connect": [
+            {"from": "uart0.irq", "to": "plic0.src[1]"},
+            {"from": "gpio0.irq", "to": "plic0.src[2]"},
+            {"from": "timer0.irq", "to": "plic0.src[3]"},
+        ],
+    })
+    pkgs = {"sram": sram, "plic": plic, "uart": uart, "gpio": gpio, "timer": timer, "soc-mcu": soc}
+    res = Resolved(
+        top="soc-mcu",
+        bus="apb4",
+        instances=[
+            Instance(name="mem0", of="sram", values={}, addr=0x80000000),
+            Instance(name="plic0", of="plic", values={}, addr=0x0C000000),
+            Instance(name="uart0", of="uart", values={}, addr=0x10000000),
+            Instance(name="gpio0", of="gpio", values={}, addr=0x10010000),
+            Instance(name="timer0", of="timer", values={}, addr=0x10020000),
+        ],
+    )
+    raw = to_shoumu(Ctx(res=res, pkgs=pkgs))
+    extract = tmp_path / "extract"
+    extract.mkdir()
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
+        tf.extractall(extract)
+    root = extract / "soc_mcu_bsp"
+    for h in ("soc.h", "soc_irqs.h", "uart.h", "gpio.h", "timer.h"):
+        assert (root / "include" / h).is_file(), f"missing {h}"
+
+    drv_c = tmp_path / "drv.c"
+    drv_c.write_text(
+        '#include "soc.h"\n'
+        '#include "soc_irqs.h"\n'
+        "unsigned long drv_irqs(void) { return UART0_IRQ_0 + GPIO0_IRQ_0 + TIMER0_IRQ_0; }\n",
+        encoding="utf-8",
+    )
+    if gcc := shutil.which("gcc"):
+        host_obj = tmp_path / "drv_host.o"
+        subprocess.run(
+            [gcc, "-Wall", "-Werror", "-c", f"-I{root / 'include'}", str(drv_c), "-o", str(host_obj)],
+            check=True,
+        )
+        assert host_obj.stat().st_size > 0
+
+    rv_gcc = shutil.which("riscv64-linux-musl-gcc") or "/opt/riscv64-linux-musl-cross/bin/riscv64-linux-musl-gcc"
+    if pathlib.Path(rv_gcc).is_file():
+        rv_obj = tmp_path / "drv_rv64.o"
+        subprocess.run(
+            [rv_gcc, "-Wall", "-Werror", "-c", f"-I{root / 'include'}", str(drv_c), "-o", str(rv_obj)],
+            check=True,
+        )
+        assert rv_obj.read_bytes()[:4] == b"\x7fELF"
+
+    if dtc := shutil.which("dtc"):
+        dtb = tmp_path / "soc.dtb"
+        subprocess.run(
+            [dtc, "-I", "dts", "-O", "dtb", "-o", str(dtb), str(root / "dts/soc.dts")],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        assert dtb.read_bytes()[:4] == b"\xd0\x0d\xfe\xed"
+
+    if rustc := shutil.which("rustc"):
+        out_dir = tmp_path / "rust_out"
+        out_dir.mkdir()
+        (out_dir / "lib.rs").write_text("pub const UART0_BASE: u32 = 0x1000_0000;\n", encoding="utf-8")
+        rlib = tmp_path / "libsoc_mcu_pac.rlib"
+        subprocess.run(
+            [rustc, "--crate-type", "lib", "--edition", "2021", str(root / "rust/src/lib.rs"), "-o", str(rlib)],
+            env={**shutil.os.environ, "OUT_DIR": str(out_dir)},
+            check=True,
+        )
+        assert rlib.is_file()

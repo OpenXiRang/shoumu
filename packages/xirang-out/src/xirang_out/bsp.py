@@ -10,6 +10,7 @@ from .chip import devices
 from .dts import _irq_map
 from .hw import pinout_of
 from .regview import read
+from . import dts as _dts, svd as _svd  # noqa: F401
 from .target import Ctx, pick, target
 
 
