@@ -13,6 +13,15 @@ from xirang_area.price import annotate
 import xirang_out.export  # noqa: F401
 from xirang_out.chip import devices
 from xirang_out.dts import _irq_map
+from xirang_out.shoumu import (
+    DEFAULT_RUST_BACKEND,
+    from_cmsis_svd,
+    from_json,
+    from_regmap_yaml,
+    from_xirang_ctx,
+    get_backend,
+    list_backends,
+)
 from xirang_out.target import Ctx, check, pick
 from xirang_core.resolve import resolve
 from xirang_out import kconf
@@ -46,6 +55,13 @@ def _resolve_ctx(args: argparse.Namespace) -> Ctx:
     )
 
 
+def _cmd_backends(_args: argparse.Namespace) -> int:
+    for b in list_backends():
+        tag = " [default rust]" if b.name == DEFAULT_RUST_BACKEND else ""
+        print(f"{b.name:18s} {b.language:6s} {b.ext:8s} {b.desc}{tag}")
+    return 0
+
+
 def _cmd_info(args: argparse.Namespace) -> int:
     ctx = _resolve_ctx(args)
     plic, _ = _irq_map(ctx)
@@ -56,8 +72,35 @@ def _cmd_info(args: argparse.Namespace) -> int:
     return 0
 
 
+def _write_text_or_stdout(text: str, out: pathlib.Path | None) -> None:
+    if out is None:
+        sys.stdout.write(text)
+    else:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8", newline="\n")
+        print(out)
+
+
 def _cmd_export(args: argparse.Namespace) -> int:
     ctx = _resolve_ctx(args)
+    if getattr(args, "all", False):
+        soc = from_xirang_ctx(ctx)
+        out_dir = pathlib.Path(args.out or f"{ctx.res.top}_shoumu")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        slug = soc.name.replace("-", "_")
+        for b in list_backends():
+            dst = out_dir / f"{slug}_{b.name.replace('-', '_')}{b.ext}"
+            dst.write_text(b.render(soc), encoding="utf-8", newline="\n")
+        print(out_dir)
+        return 0
+
+    bname = getattr(args, "backend", None)
+    if bname:
+        soc = from_xirang_ctx(ctx)
+        b = get_backend(bname)
+        _write_text_or_stdout(b.render(soc), pathlib.Path(args.out) if args.out else None)
+        return 0
+
     t = pick(args.format)
     check(t, ctx)
     data = t.render(ctx)
@@ -70,6 +113,23 @@ def _cmd_export(args: argparse.Namespace) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(data if isinstance(data, bytes) else str(data).encode("utf-8"))
         print(out)
+    return 0
+
+
+def _cmd_convert(args: argparse.Namespace) -> int:
+    raw = pathlib.Path(args.input).read_text(encoding="utf-8")
+    src = args.src_format
+    if src == "auto":
+        suf = pathlib.Path(args.input).suffix.lower()
+        src = {".svd": "svd", ".xml": "svd", ".json": "json"}.get(suf, "yaml")
+    if src == "svd":
+        soc = from_cmsis_svd(raw)
+    elif src == "json":
+        soc = from_json(raw)
+    else:
+        soc = from_regmap_yaml(raw, name=pathlib.Path(args.input).stem)
+    b = get_backend(args.backend)
+    _write_text_or_stdout(b.render(soc), pathlib.Path(args.out) if args.out else None)
     return 0
 
 
@@ -98,16 +158,30 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-p", "--path", action="append", help="Package search root")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
+    p_bk = sub.add_parser("backends", help="List registered ShouMu code generation backends")
+    p_bk.set_defaults(fn=_cmd_backends)
+
     p_info = sub.add_parser("info", help="Show flattened SoC address map and IRQ controller")
     _add_common(p_info)
     p_info.set_defaults(fn=_cmd_info)
 
-    p_exp = sub.add_parser("export", help="Export ShouMu SDK or single target format")
+    p_exp = sub.add_parser("export", help="Export ShouMu SDK, legacy target format, or backend output")
     _add_common(p_exp)
     p_exp.add_argument("-f", "--format", default="shoumu",
                        help="Export format (shoumu/dts/svd/h/ld/datasheet)")
-    p_exp.add_argument("-o", "--out", help="Output file path")
+    p_exp.add_argument("-b", "--backend", help="ShouMu backend (e.g. tock-registers, svd2rust, c-struct, zig-mmio)")
+    p_exp.add_argument("--all", action="store_true", help="Export every registered ShouMu backend to --out directory")
+    p_exp.add_argument("-o", "--out", help="Output file or directory path")
     p_exp.set_defaults(fn=_cmd_export)
+
+    p_conv = sub.add_parser("convert", help="Convert SVD/JSON-IR/YAML regmap to any ShouMu backend")
+    p_conv.add_argument("input", help="Input .svd, .json, or .yaml file")
+    p_conv.add_argument("--from", dest="src_format", default="auto", choices=("auto", "svd", "json", "yaml"),
+                        help="Input format (default: auto by extension)")
+    p_conv.add_argument("-b", "--backend", default=DEFAULT_RUST_BACKEND,
+                        help=f"Target ShouMu backend (default: {DEFAULT_RUST_BACKEND})")
+    p_conv.add_argument("-o", "--out", help="Output file path")
+    p_conv.set_defaults(fn=_cmd_convert)
 
     p_unp = sub.add_parser("unpack", help="Export and unpack ShouMu SDK bundle to directory")
     _add_common(p_unp)
