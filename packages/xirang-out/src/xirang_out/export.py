@@ -365,5 +365,4 @@ from . import dts as _dts         # noqa: E402,F401
 from . import fit as _fit         # noqa: E402,F401
 from . import hw as _hw           # noqa: E402,F401
 from . import constraints as _constraints  # noqa: E402,F401
-from . import bsp as _bsp                  # noqa: E402,F401
 from . import importers as _importers      # noqa: E402,F401

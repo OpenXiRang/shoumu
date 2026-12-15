@@ -38,13 +38,9 @@ class Target:
 TARGETS: dict[str, Target] = {}
 
 
-def target(name: str, ext: str = "", desc: str = "", needs: tuple[str, ...] = (), *,
-           suffix: str = ""):
-    # ext 参数保持向后兼容，避免与模块名冲突时也可用 suffix
-    file_ext = suffix or ext
-
+def target(name: str, ext: str = "", desc: str = "", needs: tuple[str, ...] = ()):
     def deco(fn):
-        t = Target(name=name, ext=file_ext, desc=desc,
+        t = Target(name=name, ext=ext, desc=desc,
                    render=fn, needs=frozenset(needs))
         TARGETS[name] = t
         globals()["ext"].REGISTRY.register_exporter(t, override=True)

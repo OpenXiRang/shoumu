@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 
 from xirang_core.manifest import Pkg
 from xirang_core.model import Instance, Resolved
-from xirang_out.bsp import to_shoumu
+from xirang_out.shoumu import render_bundle
 from xirang_out.target import Ctx
 import yaml
 
@@ -61,7 +61,7 @@ def test_shoumu_bundle_end_to_end_and_gcc_compile(tmp_path):
         ],
     )
     ctx = Ctx(res=res, pkgs=pkgs)
-    raw = to_shoumu(ctx)
+    raw = render_bundle(ctx)
 
     extract = tmp_path / "extracted"
     extract.mkdir()
@@ -88,7 +88,7 @@ def test_shoumu_bundle_end_to_end_and_gcc_compile(tmp_path):
     irqs_h = (root / "include/soc_irqs.h").read_text(encoding="utf-8")
     assert "UART0_IRQ_0 3U" in irqs_h
     assert "CONFIG_SERIAL_8250=y" in (root / "linux/soc_defconfig").read_text(encoding="utf-8")
-    assert "uart0_base" in (root / "zig/src/root.zig").read_text(encoding="utf-8")
+    assert "pub const Uart0 = struct" in (root / "zig/src/root.zig").read_text(encoding="utf-8")
 
     if gcc := shutil.which("gcc"):
         smoke = tmp_path / "smoke.c"
@@ -158,7 +158,7 @@ def test_shoumu_multi_ip_cross_gcc_dtc_and_rustc(tmp_path):
             Instance(name="timer0", of="timer", values={}, addr=0x10020000),
         ],
     )
-    raw = to_shoumu(Ctx(res=res, pkgs=pkgs))
+    raw = render_bundle(Ctx(res=res, pkgs=pkgs))
     extract = tmp_path / "extract"
     extract.mkdir()
     with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
@@ -258,10 +258,10 @@ def test_shoumu_l5_flattening_and_smu_cli(tmp_path, capsys):
     assert smu_main(["-p", str(ws), "unpack", "soc-l5", "-o", str(unpack_dir)]) == 0
     bsp = unpack_dir / "soc_l5_bsp"
     soc_h = (bsp / "include/soc.h").read_text(encoding="utf-8")
-    assert "#define PLAT_UART0_BASE 0x02020000u" in soc_h
+    assert "#define PLAT_UART0_BASE ((uintptr_t)0x02020000UL)" in soc_h
     assert "#define PLAT_BASE" not in soc_h
     zig_root = (bsp / "zig/src/root.zig").read_text(encoding="utf-8")
-    assert "pub const plat_uart0_base: usize = 0x02020000;" in zig_root
+    assert "pub const PlatUart0 = struct" in zig_root and "0x02020000" in zig_root
     svd_txt = (bsp / "svd/soc.svd").read_text(encoding="utf-8")
     assert "<name>PLAT_UART0</name>" in svd_txt
     periph = ET.fromstring(svd_txt).find("./peripherals/peripheral[name='PLAT_UART0']")

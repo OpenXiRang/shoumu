@@ -17,7 +17,8 @@ from xirang_core.schema import export_schemas
 from xirang_gen.check import check_dip_purity, check_rdl_reset_readback, check_tech_purity
 from xirang_gen.polyglot import emit_abi_header
 from xirang_gen.regmap import generate as gen_regmap
-from xirang_out import bsp, importers
+from xirang_out import importers
+from xirang_out.shoumu import render_bundle
 from xirang_out.target import Ctx
 from xirang_solve.noc import verify_vc_stratification
 from xirang_solve.sched import PortSigma, analyze_comb_loops
@@ -292,7 +293,7 @@ def test_shoumu_sdk_and_ecosystem_importers(tmp_path: pathlib.Path):
     })
     res = resolve("soc", [tmp_path])
     ctx = Ctx(res=res, pkgs={"uart": Pkg(tmp_path / "uart"), "soc": Pkg(tmp_path / "soc")})
-    raw_tar = bsp.to_shoumu(ctx)
+    raw_tar = render_bundle(ctx)
     with tarfile.open(fileobj=io.BytesIO(raw_tar), mode="r:gz") as tf:
         names = set(tf.getnames())
     assert {

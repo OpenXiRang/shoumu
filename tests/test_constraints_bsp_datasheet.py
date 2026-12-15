@@ -7,6 +7,7 @@ from xirang_core.resolve import resolve
 from xirang_ws import find
 import xirang_out.export  # noqa: F401
 from xirang_out.hw import pinout_freeze
+from xirang_out.shoumu import render_bundle, render_datasheet, render_ld
 from xirang_out.target import Ctx, pick
 
 
@@ -44,14 +45,14 @@ def test_constraints_bsp_datasheet_and_pinout_freeze():
         assert "create_power_domain PD_TOP" in pick("upf").render(ctx)
         assert "BOUNDARY_LENGTH" in pick("bsdl").render(ctx)
 
-        ld = pick("ld").render(ctx)
+        ld = render_ld(ctx)
         assert "_stack = ORIGIN(RAM) + LENGTH(RAM)" in ld
         assert "_heap_end = _stack;" in ld
 
-        bsp_bytes = pick("bsp").render(ctx)
+        bsp_bytes = render_bundle(ctx)
         assert len(bsp_bytes) > 100
 
-        ds = pick("datasheet").render(ctx)
+        ds = render_datasheet(ctx)
         assert "Technical Reference Manual" in ds
         assert "0x20000000" in ds
 

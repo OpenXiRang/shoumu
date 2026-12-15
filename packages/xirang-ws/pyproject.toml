@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xirang-ws"
-version = "0.3.1"
+version = "0.4.0"
 description = "Workspace discovery, scaffolding, and manifest management for XiRang"
 license = "MIT OR Apache-2.0 OR MulanPSL-2.0"
 authors = [{ name = "OpenXiRang Contributors" }]
@@ -18,9 +18,9 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "xirang-core>=0.3.1,<0.4",
-    "xirang-gen>=0.3.1,<0.4",
-    "xirang-out>=0.3.1,<0.4",
+    "xirang-core>=0.4.0,<0.5",
+    "xirang-gen>=0.4.0,<0.5",
+    "xirang-out>=0.4.0,<0.5",
 ]
 
 [project.urls]

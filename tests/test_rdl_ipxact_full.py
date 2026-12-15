@@ -94,9 +94,6 @@ def test_rdl_and_ipxact_2022_2014_roundtrip():
         assert "<ipxact:fileSets>" in xml22
         ET.fromstring(xml22)
 
-        xml14 = pick("ipxact-2014").render(ctx)
-        assert "1685-2014" in xml14
-        ET.fromstring(xml14)
 
         # Reverse import check
         from xirang_out.importers import import_ipxact, import_rdl

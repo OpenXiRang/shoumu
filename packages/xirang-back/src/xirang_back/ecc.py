@@ -64,9 +64,8 @@ WORKSPACE = "default"
 
 
 def workspace(out: pathlib.Path) -> pathlib.Path:
-    """ecc 这次运行的工作区。alpha.12 起直接建在工程目录下，之前在 runs/ 下。"""
-    old = out / "runs" / WORKSPACE
-    return old if old.is_dir() and not (out / WORKSPACE / "home").is_dir() else out / WORKSPACE
+    """ecc 这次运行的工作区。"""
+    return out / WORKSPACE
 
 
 def _run(cmd, cwd=None, env=None):

@@ -85,7 +85,7 @@ def _resolve(args) -> tuple[Resolved, dict[str, Pkg]]:
     if getattr(args, "preset", None):
         kconf.apply_preset(res, pkgs, args.preset)
     annotate(res, pkgs, lenient=True)
-    # 库包也要查。原来只查作为实例出现的包，于是 hwcore 与 amba 改了源码
+    # 库包也要查。原来只查作为实例出现的包，于是 xrabi 与 amba 改了源码
     # 也没人报警——而它们是全库踩着的那一层，改一行影响每一个 IP。
     # 但只查这颗芯片依赖到的，别处的旧价目表与它无关
     for name in sorted(closure(pkgs.get(res.top), pkgs)):
@@ -760,7 +760,7 @@ def cmd_build(args) -> int:
     # 每个用到的包各自的 hwsrc/ 都进 bsc 搜索路径
     src = [str(d) for n in sorted({i.of for _, i in res.walk()})
            for d in pkgs[n].dirs("hwsrc")]
-    for p in pkgs.values():                      # 依赖包（hwcore 之类）也带上
+    for p in pkgs.values():                      # 依赖包（xrabi/xrmath 之类）也带上
         for d in p.dirs("hwsrc"):
             if str(d) not in src:
                 src.append(str(d))
@@ -1178,7 +1178,7 @@ def main(argv=None) -> int:
     try:
         _ver = _pkg_version("xirang")
     except PackageNotFoundError:
-        _ver = "0.3.1"
+        _ver = "0.4.0"
     ap = argparse.ArgumentParser(prog=pathlib.Path(sys.argv[0]).name or "xirang",
                                  description="XiRang / 息壤")
     ap.add_argument("-V", "--version", action="version", version=f"%(prog)s {_ver}")

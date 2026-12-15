@@ -100,6 +100,7 @@ def test_structured_connect_and_reject_raw_expr_in_v03(tmp_path: pathlib.Path):
             {"name": "u0", "of": "uart", "addr": 0x2000},
         ],
         "connect": [{"to": "u0.rx", "args": ["a && b"]}],
+        "exports": ["g0.pins", "u0.pins"],
     }
     _write_pkg(tmp_path, "soc", bad_soc)
     pkgs = {n: Pkg(tmp_path / n) for n in ("gpio", "uart", "soc")}
@@ -118,6 +119,7 @@ def test_multi_irq_expansion(tmp_path: pathlib.Path):
         "name": "soc", "version": "0.1.0", "spec": "0.3", "kind": "ip",
         "bus": "apb4",
         "instances": [{"name": "m0", "of": "mac", "addr": 0x1000}],
+        "exports": ["m0.pins"],
     }
     _write_pkg(tmp_path, "soc", soc_ip)
     pkgs = {n: Pkg(tmp_path / n) for n in ("mac", "soc")}
@@ -154,6 +156,7 @@ def test_foreign_blackbox_instantiated_in_assembly(tmp_path: pathlib.Path):
             {"name": "cpu0", "of": "extcpu"},
             {"name": "g0", "of": "gpio", "addr": 0x1000},
         ],
+        "exports": ["g0.pins"],
     }
     _write_pkg(tmp_path, "soc", soc_ip)
     pkgs = {n: Pkg(tmp_path / n) for n in ("gpio", "extcpu", "soc")}

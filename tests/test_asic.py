@@ -41,7 +41,7 @@ def put(root: pathlib.Path, name: str, **ip) -> Pkg:
 def test_asic_defaults(tmp_path):
     pk = put(tmp_path, "to-x", asic={"mhz": 50})
     a = pk.asic()
-    assert a["top"] == "to_x" and a["frame"] == "mpc" and a["flow"] == "syn_sta"
+    assert a["top"] == "to_x" and a["frame"] == "none" and a["flow"] == "syn_sta"
     assert put(tmp_path, "y").asic() is None
 
 
@@ -67,7 +67,7 @@ def test_asic_defaults(tmp_path):
     {"mhz": 50, "pads": [{"port": "a", "at": -1}]},
     {"mhz": 50, "pads": [{"port": "a", "side": 1}]},
     {"mhz": 50, "frame": "none", "pads": ["a"]},
-    {"mhz": 50, "clock": "clk"},
+    {"mhz": 50, "frame": "mpc", "clock": "clk"},
     {"mhz": 50, "core": "nosuch"},
     {"mhz": 50, "core": 3},
 ])
@@ -280,9 +280,6 @@ def test_ecc_report(tmp_path):
     assert r["timing"]["setup"]["wns"] == 3.5 and r["timing"]["step"] == "Synthesis"
     assert r["power_uw"] == {"dynamic_uw": 10.0, "leakage_uw": 1.0}
     assert r["checklist"]["status"] == "ready"
-    # alpha.12 之前的 ecc 把工作区放在 runs/ 下，照样读得到
-    fake_run(tmp_path / "old", -1.0, base="runs/default")
-    assert back.ecc_report(tmp_path / "old", "to_x")["timing"]["setup"]["wns"] == -1.0
 
 
 def test_gate_blocks_negative_slack(tmp_path):
@@ -372,8 +369,9 @@ def tree(root, bus, managers=True):
     insts = [{"name": "d0", "of": "dev", "addr": 0x100}]
     if managers:
         insts.insert(0, {"name": "m0", "of": "mgr"})
+    kw = {"exports": ["m0.pins"]} if managers else {}
     put(root, "soc", bus=bus, instances=insts,
-        contract={"version": 1, "ctrl": {"shape": "flat", "aw": 32, "dw": 32}})
+        contract={"version": 1, "ctrl": {"shape": "flat", "aw": 32, "dw": 32}}, **kw)
     res = resolve("soc", [root])
     return res, {n: Pkg(root / n) for n in ("mgr", "dev", "soc")}
 

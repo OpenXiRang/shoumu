@@ -197,9 +197,3 @@ def _render_ipxact(ctx: Ctx, ns: str) -> str:
         needs=("regmap",))
 def to_ipxact(ctx: Ctx) -> str:
     return _render_ipxact(ctx, NS_2022)
-
-
-@target(name="ipxact-2014", ext=".xml", desc="IP-XACT (IEEE 1685-2014) 存量 EDA 兼容视图",
-        needs=("regmap",))
-def to_ipxact_2014(ctx: Ctx) -> str:
-    return _render_ipxact(ctx, NS_2014)

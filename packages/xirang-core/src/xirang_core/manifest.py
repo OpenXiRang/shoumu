@@ -535,7 +535,7 @@ class Pkg:
         if unknown:
             raise Bad(f"{self.path}: asic 有不认识的键 {sorted(unknown)}")
         out = {"core": a.get("core"), "top": a.get("top") or self.name.replace("-", "_"),
-               "frame": a.get("frame", "mpc"), "mhz": a.get("mhz"),
+               "frame": a.get("frame", "none"), "mhz": a.get("mhz"),
                "flow": a.get("flow", "syn_sta"), "util": a.get("util"), "skip": a.get("skip") or [],
                "signoff": a.get("signoff"),
                "clock": a.get("clock"),

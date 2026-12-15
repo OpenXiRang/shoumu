@@ -10,7 +10,6 @@ import tarfile
 
 import yaml
 from xirang_area.price import annotate
-import xirang_out.export  # noqa: F401
 from xirang_out.chip import devices
 from xirang_out.dts import _irq_map
 from xirang_out.shoumu import (
@@ -21,9 +20,12 @@ from xirang_out.shoumu import (
     from_xirang_ctx,
     get_backend,
     list_backends,
+    render_bundle,
+    render_datasheet,
+    render_ld,
     render_tests,
 )
-from xirang_out.target import Ctx, check, pick
+from xirang_out.target import Ctx
 from xirang_core.resolve import resolve
 from xirang_out import kconf
 from xirang_ws import find, manifest as wsman
@@ -33,7 +35,7 @@ def _ver() -> str:
     try:
         return pkg_version("xirang")
     except PackageNotFoundError:
-        return "0.3.1"
+        return "0.4.0"
 
 
 def _resolve_ctx(args: argparse.Namespace) -> Ctx:
@@ -113,18 +115,29 @@ def _cmd_export(args: argparse.Namespace) -> int:
                 _write_text_or_stdout(tbody, out_p.with_name(f"{out_p.stem}{tsuf}"))
         return 0
 
-    t = pick(args.format)
-    check(t, ctx)
-    data = t.render(ctx)
-    out = pathlib.Path(args.out) if args.out else (
-        pathlib.Path(f"{ctx.res.top}{t.ext}") if isinstance(data, bytes) else None
-    )
-    if out is None:
-        sys.stdout.write(str(data))
-    else:
+    fmt = args.format
+    if fmt in ("shoumu", "bundle"):
+        data = render_bundle(ctx)
+        out = pathlib.Path(args.out) if args.out else pathlib.Path(f"{ctx.res.top}.tar.gz")
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(data if isinstance(data, bytes) else str(data).encode("utf-8"))
+        out.write_bytes(data)
         print(out)
+        return 0
+    if fmt == "ld":
+        _write_text_or_stdout(render_ld(ctx), pathlib.Path(args.out) if args.out else None)
+        return 0
+    if fmt == "datasheet":
+        _write_text_or_stdout(render_datasheet(ctx), pathlib.Path(args.out) if args.out else None)
+        return 0
+    soc = from_xirang_ctx(ctx)
+    b = get_backend(fmt)
+    out_p = pathlib.Path(args.out) if args.out else None
+    _write_text_or_stdout(b.render(soc), out_p)
+    if getattr(args, "with_tests", False) and out_p is not None:
+        paired = render_tests(soc, b.name, out_p.name)
+        if paired is not None:
+            tsuf, tbody = paired
+            _write_text_or_stdout(tbody, out_p.with_name(f"{out_p.stem}{tsuf}"))
     return 0
 
 
@@ -153,9 +166,7 @@ def _cmd_convert(args: argparse.Namespace) -> int:
 
 def _cmd_unpack(args: argparse.Namespace) -> int:
     ctx = _resolve_ctx(args)
-    t = pick("shoumu")
-    check(t, ctx)
-    raw = t.render(ctx)
+    raw = render_bundle(ctx)
     out_dir = pathlib.Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:

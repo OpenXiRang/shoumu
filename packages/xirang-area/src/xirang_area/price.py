@@ -156,7 +156,7 @@ def price(pkg: Pkg, vals, lift: bool = True) -> tuple[float, dict[str, float]]:
 
 
 def load_target_price(pkg: Pkg, target: str | None = None) -> dict:
-    """按 B8 PriceABI 查找目标标定包 price/<target>.yaml，缺省回退 ip.yaml 的 area。"""
+    """按 B8 PriceABI 查找目标标定包 price/<target>.yaml（不回退内嵌 area）。"""
     tgt = target or pkg.ip.get("target")
     if tgt:
         tf = pkg.root / "price" / f"{tgt}.yaml"
@@ -167,7 +167,7 @@ def load_target_price(pkg: Pkg, target: str | None = None) -> dict:
         return dict(load(pkg.root / p))
     if isinstance(p, dict):
         return dict(p)
-    return dict(pkg.ip.get("area") or {})
+    return {}
 
 
 def price_target(pkg: Pkg, vals, *, target: str | None = None, lift: bool = True) -> dict:
@@ -175,7 +175,7 @@ def price_target(pkg: Pkg, vals, *, target: str | None = None, lift: bool = True
     doc = load_target_price(pkg, target)
     tgt = str(target or doc.get("target") or pkg.ip.get("target") or "default")
     if not doc:
-        raise Bad(f"{pkg.name} 找不到目标 {tgt} 的标定表，也无回退 area")
+        raise Bad(f"{pkg.name} 找不到目标 {tgt} 的 B8 PriceABI 标定表")
     if isinstance(sub := doc.get("metrics"), dict) and sub:
         out_metrics: dict[str, float] = {}
         per: dict[str, dict[str, float]] = {}

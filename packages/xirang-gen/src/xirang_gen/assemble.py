@@ -3,7 +3,7 @@
 判据是装配包里**零自有 RTL**——生成器只要还需要一句手写胶水，就说明 schema
 缺字段，该补的是字段，不是把胶水塞进仓里。
 
-译码用 `hwcore` 的 `mkFabric`（编译期完全展开），总线绑定用 `amba` 的
+译码用 `xbar` 的 `mkFabric`（编译期完全展开），总线绑定用 `amba` 的
 `mkApb4Bind`，**整颗 SoC 只有一个绑定器**，而不是每个 IP 各带一个。
 
 实例声明的 `RegManager` 子接口是**发起口**：核要取指与访存、DMA 要搬数据。
@@ -283,12 +283,9 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
                 continue
             raise Bad(f"XR-WIRE-002 {root.name}: 引脚 {ref} 未处置（需在 connect/exports/tie/unused 四选一）")
     else:
-        for (iname, pname), (if_type, expr) in inst_pins.items():
-            if (iname, pname) in wired:
-                continue
-            nm = f"{iname}_{pname}"
-            pins_if.append(f"  interface {if_type} {nm};")
-            pins_impl.append(f"  interface {nm} = {expr};")
+        unwired = sorted(f"{iname}.{pname}" for (iname, pname) in inst_pins if (iname, pname) not in wired)
+        if unwired:
+            raise Bad(f"XR-WIRE-002 {root.name}: 有未连线的物理引脚 {unwired}，必须显式声明 exports（或 tie/unused）")
 
     pure_stream = (k + ks == 0) and res.bus == "none" and bool((root.ip.get("pipe") or []) or (root.ip.get("connect") or []))
     if not (k + ks) and not pure_stream:
@@ -419,7 +416,7 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
             mgrs.append("extbus.mgr")
             m += 1
     if m and ks:
-        # 会停顿的织体：仲裁住在 hwcore 的 mkArb 里，不在这里铺开。
+        # 会停顿的织体：仲裁住在 xbar/xrabi 的 mkArb 里，不在这里铺开。
         # 生成的顶层里不该有四十行自有 RTL——那既没人测，也违背「零自有 RTL」。
         fabric = [mkfab, *extmgr,
                   f"  Vector#({m}, RegManager#({aw}, {dw})) mgrs = newVector;"]
