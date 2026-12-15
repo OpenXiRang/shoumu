@@ -21,6 +21,7 @@ from xirang_out.shoumu import (
     from_xirang_ctx,
     get_backend,
     list_backends,
+    render_tests,
 )
 from xirang_out.target import Ctx, check, pick
 from xirang_core.resolve import resolve
@@ -91,6 +92,11 @@ def _cmd_export(args: argparse.Namespace) -> int:
         for b in list_backends():
             dst = out_dir / f"{slug}_{b.name.replace('-', '_')}{b.ext}"
             dst.write_text(b.render(soc), encoding="utf-8", newline="\n")
+            if getattr(args, "with_tests", False):
+                paired = render_tests(soc, b.name, dst.name)
+                if paired is not None:
+                    tsuf, tbody = paired
+                    (out_dir / f"{dst.stem}{tsuf}").write_text(tbody, encoding="utf-8", newline="\n")
         print(out_dir)
         return 0
 
@@ -98,7 +104,13 @@ def _cmd_export(args: argparse.Namespace) -> int:
     if bname:
         soc = from_xirang_ctx(ctx)
         b = get_backend(bname)
-        _write_text_or_stdout(b.render(soc), pathlib.Path(args.out) if args.out else None)
+        out_p = pathlib.Path(args.out) if args.out else None
+        _write_text_or_stdout(b.render(soc), out_p)
+        if getattr(args, "with_tests", False) and out_p is not None:
+            paired = render_tests(soc, b.name, out_p.name)
+            if paired is not None:
+                tsuf, tbody = paired
+                _write_text_or_stdout(tbody, out_p.with_name(f"{out_p.stem}{tsuf}"))
         return 0
 
     t = pick(args.format)
@@ -129,7 +141,13 @@ def _cmd_convert(args: argparse.Namespace) -> int:
     else:
         soc = from_regmap_yaml(raw, name=pathlib.Path(args.input).stem)
     b = get_backend(args.backend)
-    _write_text_or_stdout(b.render(soc), pathlib.Path(args.out) if args.out else None)
+    out_p = pathlib.Path(args.out) if args.out else None
+    _write_text_or_stdout(b.render(soc), out_p)
+    if getattr(args, "with_tests", False) and out_p is not None:
+        paired = render_tests(soc, b.name, out_p.name)
+        if paired is not None:
+            tsuf, tbody = paired
+            _write_text_or_stdout(tbody, out_p.with_name(f"{out_p.stem}{tsuf}"))
     return 0
 
 
@@ -171,6 +189,7 @@ def main(argv: list[str] | None = None) -> int:
                        help="Export format (shoumu/dts/svd/h/ld/datasheet)")
     p_exp.add_argument("-b", "--backend", help="ShouMu backend (e.g. tock-registers, svd2rust, c-struct, zig-mmio)")
     p_exp.add_argument("--all", action="store_true", help="Export every registered ShouMu backend to --out directory")
+    p_exp.add_argument("--with-tests", action="store_true", help="Co-emit paired unit/formal verification files")
     p_exp.add_argument("-o", "--out", help="Output file or directory path")
     p_exp.set_defaults(fn=_cmd_export)
 
@@ -180,6 +199,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="Input format (default: auto by extension)")
     p_conv.add_argument("-b", "--backend", default=DEFAULT_RUST_BACKEND,
                         help=f"Target ShouMu backend (default: {DEFAULT_RUST_BACKEND})")
+    p_conv.add_argument("--with-tests", action="store_true", help="Co-emit paired unit/formal verification file")
     p_conv.add_argument("-o", "--out", help="Output file path")
     p_conv.set_defaults(fn=_cmd_convert)
 

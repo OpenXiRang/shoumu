@@ -2,6 +2,7 @@
 from . import backends as _backends  # noqa: F401
 from .deser import from_cmsis_svd, from_json, from_regmap_yaml, from_xirang_ctx
 from .ir import DeviceModel, FieldModel, IrqModel, MemRegionModel, RegModel, SocModel
+from .tests_gen import render_tests
 from .registry import (
     DEFAULT_RUST_BACKEND,
     REGISTRY,
@@ -34,4 +35,5 @@ __all__ = [
     "get_backend",
     "list_backends",
     "register_backend",
+    "render_tests",
 ]
