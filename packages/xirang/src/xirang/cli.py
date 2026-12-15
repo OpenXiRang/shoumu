@@ -1178,7 +1178,7 @@ def main(argv=None) -> int:
     try:
         _ver = _pkg_version("xirang")
     except PackageNotFoundError:
-        _ver = "0.3.0"
+        _ver = "0.3.1"
     ap = argparse.ArgumentParser(prog=pathlib.Path(sys.argv[0]).name or "xirang",
                                  description="XiRang / 息壤")
     ap.add_argument("-V", "--version", action="version", version=f"%(prog)s {_ver}")

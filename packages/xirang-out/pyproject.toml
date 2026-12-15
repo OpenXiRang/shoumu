@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xirang-out"
-version = "0.3.0"
+version = "0.3.1"
 description = "Projections for XiRang: IP-XACT, SystemRDL, DTS, SVD, ShouMu SDK, and constraints"
 license = "MIT OR Apache-2.0 OR MulanPSL-2.0"
 authors = [{ name = "OpenXiRang Contributors" }]
@@ -18,8 +18,8 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "xirang-core>=0.3.0,<0.4",
-    "xirang-gen>=0.3.0,<0.4",
+    "xirang-core>=0.3.1,<0.4",
+    "xirang-gen>=0.3.1,<0.4",
     "pyyaml",
     "kconfiglib",
 ]

@@ -436,12 +436,15 @@ class Pkg:
     def _check_upstream(self):
         for t in self.upstream_tests():
             unknown = set(t) - {"name", "files", "dut", "params", "fixed",
-                                "plusargs", "expect", "timeout", "when", "task"}
+                                "plusargs", "expect", "timeout", "when", "task",
+                                "default_only"}
             if unknown:
                 raise Bad(f"{self.path}: test.upstream 有不认识的键 {sorted(unknown)}")
+            if "default_only" in t and t["default_only"] is not None and not isinstance(t["default_only"], bool):
+                raise Bad(f"{self.path}: test.upstream {t.get('name')} 的 default_only 必须是布尔值")
             if "task" in t:
                 # 上游自己的测试脚本：退出码就是判据，测试台那几个键没有意义
-                if extra := sorted(set(t) - {"name", "task", "timeout", "when"}):
+                if extra := sorted(set(t) - {"name", "task", "timeout", "when", "default_only"}):
                     raise Bad(f"{self.path}: test.upstream {t.get('name')} 写了 task，"
                               f"就不能再写 {extra}")
                 if t["task"] not in (self.ip.get("tasks") or {}):

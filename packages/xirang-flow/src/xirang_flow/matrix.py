@@ -208,6 +208,9 @@ def run(pkg: Pkg, index: dict[str, Pkg], *, out: pathlib.Path,
         # 再跑上游自己的测试，参数按这一点的取值覆盖进去
         if ups := pkg.upstream_tests():
             for u in ups:
+                if u.get("default_only") and lbl != "Default":
+                    notes.append(f"上游 {u['name']}：仅在默认配置运行")
+                    continue
                 # 上游的固件常常只对某几档有效：SERV 的 hello_uart.hex 是按 W=1
                 # 的时序编的，W=4 时串口波特率对不上，打出来是乱码。跳过要写出来，
                 # 不能让它在别的档上假装过了
