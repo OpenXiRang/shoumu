@@ -142,7 +142,7 @@ def render_svd2rust(soc: SocModel) -> str:
             lines.append(f"    pub struct {spec};")
             lines.append(f"    impl {spec} {{")
             lines.append(f"        pub const OFFSET: usize = {r.offset:#x};")
-            lines.append(f"        pub const RESET: u32 = {r.reset:#010x};")
+            lines.append(f"        pub const RESET: u32 = {r.reset & 0xFFFFFFFF:#010x};")
             for f in r.fields:
                 lines.append(f"        pub const {_upper(f.name)}_MASK: u32 = {f.mask & 0xFFFFFFFF:#010x};")
                 lines.append(f"        pub const {_upper(f.name)}_SHIFT: u32 = {f.lo};")
