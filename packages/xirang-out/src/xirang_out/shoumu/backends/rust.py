@@ -121,7 +121,7 @@ def render_svd2rust(soc: SocModel) -> str:
         "impl<U> Reg<U> {",
         "    pub const unsafe fn from_addr(addr: usize) -> Self { Self { addr, _m: PhantomData } }",
         "    #[inline(always)] pub fn read_bits(&self) -> u32 { unsafe { read_volatile(self.addr as *const u32) } }",
-        "    #[inline(always)] pub unsafe fn write_bits(&self, v: u32) { write_volatile(self.addr as *mut u32, v); }",
+        "    #[inline(always)] pub unsafe fn write_bits(&self, v: u32) { unsafe { write_volatile(self.addr as *mut u32, v); } }",
         "}",
         "",
     ]
@@ -144,7 +144,7 @@ def render_svd2rust(soc: SocModel) -> str:
             lines.append(f"        pub const OFFSET: usize = {r.offset:#x};")
             lines.append(f"        pub const RESET: u32 = {r.reset:#010x};")
             for f in r.fields:
-                lines.append(f"        pub const {_upper(f.name)}_MASK: u32 = {f.mask:#010x};")
+                lines.append(f"        pub const {_upper(f.name)}_MASK: u32 = {f.mask & 0xFFFFFFFF:#010x};")
                 lines.append(f"        pub const {_upper(f.name)}_SHIFT: u32 = {f.lo};")
             lines.append("    }")
         lines.append(f"    pub struct {p_n} {{ _private: () }}")
@@ -257,14 +257,14 @@ def render_bitflags(soc: SocModel) -> str:
             lines.append(f"        pub struct {sname}: u32 {{")
             if r.fields:
                 for f in r.fields:
-                    lines.append(f"            const {_upper(f.name)} = {f.mask:#010x};")
+                    lines.append(f"            const {_upper(f.name)} = {f.mask & 0xFFFFFFFF:#010x};")
             else:
                 lines.append("            const ALL = 0xffff_ffff;")
             lines.append("        }")
             lines.append("    }")
             lines.append(
                 f"    #[inline(always)] pub unsafe fn read_{_snake(r.name)}() -> {sname} "
-                f"{{ {sname}::from_bits_truncate(core::ptr::read_volatile((BASE + {r.offset:#x}) as *const u32)) }}"
+                f"{{ {sname}::from_bits_truncate(unsafe {{ core::ptr::read_volatile((BASE + {r.offset:#x}) as *const u32) }}) }}"
             )
         lines.append("}")
         lines.append("")
@@ -289,7 +289,7 @@ def render_bytemuck(soc: SocModel) -> str:
         regs = _sorted_unique_regs(d)
         lines.append(f"pub const {_upper(d.name)}_BASE: usize = {d.base_addr:#010x};")
         lines.append("#[repr(C)]")
-        lines.append("#[derive(Copy, Clone, Debug, Default, Zeroable, Pod)]")
+        lines.append("#[derive(Copy, Clone, Zeroable, Pod)]")
         lines.append(f"pub struct {sname} {{")
         cursor = 0
         rsv = 0

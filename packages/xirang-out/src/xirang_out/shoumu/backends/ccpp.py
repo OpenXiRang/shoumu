@@ -128,11 +128,11 @@ def render_cpp_constexpr(soc: SocModel) -> str:
             lines.append(f"struct {rns}_reg {{")
             lines.append(f"    static constexpr std::uintptr_t offset = {r.offset:#x}U;")
             lines.append("    static constexpr std::uintptr_t addr = base_addr + offset;")
-            lines.append(f"    static constexpr std::uint32_t reset = {r.reset:#010x}U;")
+            lines.append(f"    static constexpr std::uint32_t reset = {r.reset & 0xFFFFFFFF:#010x}U;")
             for f in r.fields:
                 fn = _ident(f.name).lower()
                 lines.append(f"    static constexpr std::uint32_t {fn}_shift = {f.lo}U;")
-                lines.append(f"    static constexpr std::uint32_t {fn}_mask = {f.mask:#010x}U;")
+                lines.append(f"    static constexpr std::uint32_t {fn}_mask = {f.mask & 0xFFFFFFFF:#010x}U;")
             lines.append("    static inline std::uint32_t read() noexcept {")
             lines.append("        return *reinterpret_cast<const volatile std::uint32_t *>(addr);")
             lines.append("    }")
