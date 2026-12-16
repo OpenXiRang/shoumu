@@ -49,13 +49,14 @@ def _packed_u32_lines(r: RegModel, indent: str = "    ") -> list[str]:
     bit = 0
     rsv = 0
     for f in sorted_f:
-        if f.lo < bit:
+        if f.lo >= 32 or f.lo < bit:
             continue
         if f.lo > bit:
             lines.append(f"{indent}_rsv{rsv}: u{f.lo - bit} = 0,")
             rsv += 1
-        lines.append(f"{indent}{_ident(f.name).lower()}: u{f.width},")
-        bit = f.lo + f.width
+        w = min(f.width, 32 - f.lo)
+        lines.append(f"{indent}{_ident(f.name).lower()}: u{w},")
+        bit = f.lo + w
     if bit < 32:
         lines.append(f"{indent}_rsv{rsv}: u{32 - bit} = 0,")
     return lines

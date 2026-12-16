@@ -109,3 +109,33 @@ def test_with_tests_co_emission_all_16_backends(tmp_path: pathlib.Path) -> None:
     assert smu.main(["convert", str(json_p), "-b", "cpp-constexpr", "--with-tests", "-o", str(out_cpp)]) == 0
     assert out_cpp.is_file()
     assert (tmp_path / "soc_test.cpp").is_file()
+
+
+def test_zig_packed_u32_clamps_64bit_fields() -> None:
+    from xirang_out.shoumu.ir import DeviceModel, FieldModel, RegModel, SocModel
+    from xirang_out.shoumu.registry import get_backend
+
+    soc = SocModel(
+        name="demo",
+        bus="apb4",
+        devices=[
+            DeviceModel(
+                name="clint0",
+                kind="aclint",
+                base_addr=0x02000000,
+                size=0x10000,
+                regs=[
+                    RegModel(
+                        name="mtime",
+                        offset=0xBFF8,
+                        access="rw",
+                        fields=[FieldModel(name="val", lo=0, width=64, access="rw")],
+                    )
+                ],
+            )
+        ],
+    )
+    for bname in ("zig-mmio", "microzig-regz"):
+        code = get_backend(bname).render(soc)
+        assert "u64" not in code
+        assert "val: u32," in code
