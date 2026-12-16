@@ -7,6 +7,8 @@
 """
 import dataclasses
 import fnmatch
+import pathlib
+import re
 
 from xirang_core.manifest import Bad
 
@@ -223,3 +225,45 @@ def table(pl: Plan) -> list[dict]:
         return f"{r[0]}[{r[1]}]" if r else None
     return [{"bit": s.bit, "kind": s.kind, "in": ref(s.i), "out": ref(s.o), "oe": ref(s.oe)}
             for s in pl.slots]
+
+
+def parse_def_geometry(def_path: pathlib.Path) -> tuple[int, list[float] | None]:
+    """Parse DBU and DIEAREA bounding box (um) from an OpenROAD/ECC DEF file."""
+    text = def_path.read_text(encoding="utf-8", errors="ignore")
+    dbu_m = re.search(r"UNITS\s+DISTANCE\s+MICRONS\s+(\d+)\s*;", text)
+    dbu = int(dbu_m.group(1)) if dbu_m else 1000
+    die_m = re.search(r"DIEAREA\s+(.*?)\s*;", text, re.DOTALL)
+    if not die_m:
+        return dbu, None
+    pts = [(int(x), int(y)) for x, y in re.findall(r"\(\s*(-?\d+)\s+(-?\d+)\s*\)", die_m.group(1))]
+    if len(pts) < 2:
+        return dbu, None
+    xs = [p[0] / dbu for p in pts]
+    ys = [p[1] / dbu for p in pts]
+    return dbu, [round(min(xs), 4), round(min(ys), 4), round(max(xs), 4), round(max(ys), 4)]
+
+
+def spec_table(doc: dict, def_path: pathlib.Path | None = None) -> dict:
+    """Build MPC-Frame delivery spec.json summary from report doc and optional DEF."""
+    dbu, die_bbox = (1000, None)
+    if def_path is not None and def_path.is_file():
+        dbu, die_bbox = parse_def_geometry(def_path)
+    pads = doc.get("pads") or {}
+    ecc_info = doc.get("ecc")
+    return {
+        "design": doc.get("design"),
+        "top": doc.get("top"),
+        "frame": doc.get("frame", "mpc"),
+        "mhz": doc.get("mhz"),
+        "dbu": dbu,
+        "die_bbox_um": die_bbox,
+        "limits": {
+            "max_cells": 100000,
+            "max_area_um2": 1000000.0,
+            "max_io_bits": 73,
+        },
+        "io_used_bits": pads.get("used", 0),
+        "io_payload_width": pads.get("width", WIDTH),
+        "pads": pads.get("bits", []),
+        "measured": ecc_info if ecc_info else None,
+    }

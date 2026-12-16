@@ -244,6 +244,13 @@ def run(pkg: Pkg, res: Resolved, pkgs: dict[str, Pkg], out: pathlib.Path,
             rep["netlist_path"] = str(nets[-1])
         doc["ecc"] = rep
         doc["gate"] = [{"code": c, "what": w, "blocks": b} for c, w, b in gate(pkg, rep, ws=ws)]
+    if mpc:
+        def_p = pathlib.Path(doc["ecc"]["def_path"]) if (doc.get("ecc") or {}).get("def_path") else None
+        (out / "spec.json").write_text(
+            json.dumps(frame.spec_table(doc, def_p), indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        doc["spec"] = "spec.json"
     (out / "report.json").write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
                                      encoding="utf-8")
     ext.REGISTRY.emit(
