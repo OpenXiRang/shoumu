@@ -35,7 +35,13 @@ def check_capabilities(res, pkgs: Mapping, *, target: str | None = None) -> list
             continue
         for req in pkg.ip.get("requires") or ():
             if req not in provided:
-                code = "XR-TECH-001" if str(req).startswith("tech.") else "XR-SOC-001"
+                req_s = str(req)
+                if req_s.startswith("tech.phy."):
+                    code = "XR-TECH-002"
+                elif req_s.startswith("tech."):
+                    code = "XR-TECH-001"
+                else:
+                    code = "XR-SOC-001"
                 findings.append({
                     "code": code,
                     "level": "error",
