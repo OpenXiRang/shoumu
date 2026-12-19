@@ -1172,13 +1172,73 @@ def cmd_abi(args) -> int:
     return 0
 
 
+
+def cmd_tui(args) -> int:
+    """运行多目标面积功耗预算工作台（ANSI 或离线 HTML）。"""
+    from xirang.tui import BudgetViewModel, TargetBudget
+
+    budgets = [
+        TargetBudget("pdkics55", "um2", 42000.0, 2.1, 100.0, 48, 66),
+        TargetBudget("pdksky130", "um2", 95000.0, 3.4, 50.0, 48, 66),
+        TargetBudget("pdkihp130", "um2", 88000.0, 2.9, 80.0, 48, 66),
+        TargetBudget("fpgatarget", "LUT4", 2100.0, 12.0, 50.0, 48, 73),
+    ]
+    vm = BudgetViewModel(args.top or "soc-mcu", budgets)
+    if args.html:
+        out = pathlib.Path(args.html)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(vm.export_html(), encoding="utf-8", newline="\n")
+        print(out)
+    else:
+        print(vm.render_ansi())
+    return 0
+
+
+def cmd_padring(args) -> int:
+    """从 JSON 快照生成四边焊盘环 SV/DEF 或 SDC/UPF/BSDL/KiCad。"""
+    from xirang_core.ams_model import ClockDomainIR, PadSlotIR, PowerDomainIR, SolvedSnapshot
+    from xirang_gen.padring_emit import emit_padring_def, emit_padring_sv
+    from xirang_out.bsdl_kicad import emit_ballmap_csv, emit_bsdl, emit_kicad_sym
+    from xirang_out.sdc_upf import emit_sdc, emit_upf
+
+    data = json.loads(pathlib.Path(args.snapshot).read_text(encoding="utf-8")) if args.snapshot else {}
+    clocks = tuple(ClockDomainIR(**c) for c in data.get("clocks", [{"name": "sys", "freq_mhz": 100.0}]))
+    powers = tuple(PowerDomainIR(**p) for p in data.get("powers", [{"name": "aon", "mv": 1200, "switchable": False}]))
+    pads = tuple(PadSlotIR(**p) for p in data.get("pads", [
+        {"name": "clk", "side": "north", "kind": "input"},
+        {"name": "vdd", "side": "east", "kind": "power"},
+        {"name": "vss", "side": "west", "kind": "ground"},
+    ]))
+    snap = SolvedSnapshot(
+        chip=data.get("chip", args.top),
+        clocks=clocks,
+        powers=powers,
+        pads=pads,
+        adapters=tuple(data.get("adapters", ())),
+    )
+    out_dir = pathlib.Path(args.out or "build/padring")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    files = {
+        f"{snap.chip}_padring.sv": emit_padring_sv(snap.chip, list(snap.pads)),
+        f"{snap.chip}_padring.def": emit_padring_def(snap.chip, list(snap.pads)),
+        f"{snap.chip}.sdc": emit_sdc(snap),
+        f"{snap.chip}.upf": emit_upf(snap),
+        f"{snap.chip}.bsdl": emit_bsdl(snap),
+        f"{snap.chip}_ballmap.csv": emit_ballmap_csv(snap),
+        f"{snap.chip}.kicad_sym": emit_kicad_sym(snap),
+    }
+    for fname, body in files.items():
+        (out_dir / fname).write_text(body, encoding="utf-8", newline="\n")
+        print(out_dir / fname)
+    return 0
+
 def main(argv=None) -> int:
     # 长命令 xirang、短命令 ran 是同一个入口，用哪个名字调就报哪个名字
     from importlib.metadata import PackageNotFoundError, version as _pkg_version
     try:
         _ver = _pkg_version("xirang")
     except PackageNotFoundError:
-        _ver = "0.4.0"
+        _ver = "0.5.0"
     ap = argparse.ArgumentParser(prog=pathlib.Path(sys.argv[0]).name or "xirang",
                                  description="XiRang / 息壤")
     ap.add_argument("-V", "--version", action="version", version=f"%(prog)s {_ver}")
@@ -1446,6 +1506,17 @@ def main(argv=None) -> int:
     ab_p.add_argument("--lang", required=True, help="目标语言（bsv/bh/verilog/sv/vhdl/chisel/spinal/veryl/amaranth/clash/circt）")
     ab_p.add_argument("-o", "--out", help="输出头文件路径")
     ab_p.set_defaults(fn=cmd_abi)
+
+    tu_p = sub.add_parser("tui", help="多目标面积功耗预算工作台")
+    tu_p.add_argument("top", nargs="?", default="soc-mcu")
+    tu_p.add_argument("--html", help="导出本地离线 HTML 预算页路径")
+    tu_p.set_defaults(fn=cmd_tui)
+
+    pr_p = sub.add_parser("padring", help="导出四边焊盘环 SV/DEF、SDC/UPF、BSDL 与 KiCad 符号")
+    pr_p.add_argument("top")
+    pr_p.add_argument("--snapshot", help="SolvedSnapshot JSON 文件路径")
+    pr_p.add_argument("-o", "--out", help="输出目录")
+    pr_p.set_defaults(fn=cmd_padring)
 
     args = ap.parse_args(argv)
     # 任务里回调息壤（整片测试先 ran asic 出 .v）要看到同一个工作区，所以带上这次的搜索路径。

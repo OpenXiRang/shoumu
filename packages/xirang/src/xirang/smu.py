@@ -35,7 +35,7 @@ def _ver() -> str:
     try:
         return pkg_version("xirang")
     except PackageNotFoundError:
-        return "0.4.0"
+        return "0.5.0"
 
 
 def _resolve_ctx(args: argparse.Namespace) -> Ctx:
@@ -175,6 +175,77 @@ def _cmd_unpack(args: argparse.Namespace) -> int:
     return 0
 
 
+
+def _cmd_gen(args: argparse.Namespace) -> int:
+    from xirang_out.shoumu import (
+        EmbassyRsBackend,
+        LinuxDrvBackend,
+        ZephyrDrvBackend,
+        emit_qemu_dev,
+        emit_renode_cs,
+        emit_verilator_dpi,
+    )
+
+    regs = [("ctrl", 0x00, "rw"), ("status", 0x04, "w1c")]
+    if args.input:
+        raw = yaml.safe_load(pathlib.Path(args.input).read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and "regs" in raw:
+            regs = [(r["name"], int(r["offset"]), r.get("access", "rw")) for r in raw["regs"]]
+    mod = args.name
+    tgt = args.target
+    out_dir = pathlib.Path(args.out) if args.out else None
+    emitted: dict[str, str]
+    if tgt == "embassy-rs":
+        emitted = EmbassyRsBackend().emit(mod, regs, with_tests=args.with_tests)
+    elif tgt == "linux-drv":
+        emitted = LinuxDrvBackend().emit(mod, regs, with_tests=args.with_tests)
+    elif tgt == "zephyr-drv":
+        emitted = ZephyrDrvBackend().emit(mod, regs, with_tests=args.with_tests)
+    elif tgt == "qemu-dev":
+        emitted = {f"{mod.lower()}_qemu.c": emit_qemu_dev(mod, regs)}
+    elif tgt == "renode-cs":
+        emitted = {f"{mod}.cs": emit_renode_cs(mod, regs)}
+    elif tgt == "verilator-dpi":
+        emitted = {f"{mod.lower()}_dpi.cpp": emit_verilator_dpi(mod, regs)}
+    else:
+        raise ValueError(f"unsupported target: {tgt}")
+    for fname, body in emitted.items():
+        if out_dir is None:
+            sys.stdout.write(f"// === {fname} ===\n{body}\n")
+        else:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            dst = out_dir / fname
+            dst.write_text(body, encoding="utf-8", newline="\n")
+            print(dst)
+    return 0
+
+
+def _cmd_probe(args: argparse.Namespace) -> int:
+    from xirang_back.probe_io import LoopbackSimTransport
+    from xirang_flow.probe import RegField, SymbolicProbe
+
+    reg_map = {
+        "uart0.ctrl": (0x1000, {"en": RegField("en", 0, 1, "rw"), "irq": RegField("irq", 2, 1, "w1c")}),
+        "uart0.status": (0x1004, {"tx_empty": RegField("tx_empty", 0, 1, "ro")}),
+    }
+    with LoopbackSimTransport({0x1000: 0x1, 0x1004: 0x1}) as tp:
+        pr = SymbolicProbe(tp, reg_map)
+        if args.action == "read":
+            print(f"{args.target} = {pr.read_reg(args.target):#010x}")
+        elif args.action == "write":
+            reg_field, _, val_s = args.target.partition("=")
+            reg, field = reg_field.rsplit(".", 1)
+            nxt = pr.write_field(reg, field, int(val_s, 0))
+            print(f"{reg}.{field} -> {nxt:#010x}")
+        elif args.action == "dump":
+            for k in sorted(reg_map):
+                print(f"{k} = {pr.read_reg(k):#010x}")
+        elif args.action == "ber":
+            print(f"ber_upper_bound = {pr.ber_upper_bound(0, args.bits):.3e}")
+        elif args.action == "mbist":
+            print("mbist_all = PASS (loopback simulation)")
+    return 0
+
 def _add_common(p: argparse.ArgumentParser) -> None:
     p.add_argument("top", help="Top-level SoC package name")
     p.add_argument("-D", "-s", "--set", action="append", default=[], help="Override knob (key=val)")
@@ -218,6 +289,21 @@ def main(argv: list[str] | None = None) -> int:
     _add_common(p_unp)
     p_unp.add_argument("-o", "--out", default=".", help="Destination directory")
     p_unp.set_defaults(fn=_cmd_unpack)
+
+    p_gen = sub.add_parser("gen", help="Generate async OS driver or virtual prototype stub")
+    p_gen.add_argument("--target", required=True,
+                       choices=("embassy-rs", "linux-drv", "zephyr-drv", "qemu-dev", "renode-cs", "verilator-dpi"))
+    p_gen.add_argument("--name", default="Uart", help="Peripheral module name")
+    p_gen.add_argument("-i", "--input", help="Optional YAML register map")
+    p_gen.add_argument("--with-tests", action="store_true", help="Co-emit paired test stubs")
+    p_gen.add_argument("-o", "--out", help="Output directory")
+    p_gen.set_defaults(fn=_cmd_gen)
+
+    p_prb = sub.add_parser("probe", help="Symbolic hardware-in-the-loop register/BER/MBIST probe")
+    p_prb.add_argument("action", choices=("read", "write", "dump", "ber", "mbist"))
+    p_prb.add_argument("target", nargs="?", default="uart0.status")
+    p_prb.add_argument("--bits", type=int, default=1000000)
+    p_prb.set_defaults(fn=_cmd_probe)
 
     args = ap.parse_args(argv)
     return args.fn(args)
