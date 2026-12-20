@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xirang-gen"
-version = "0.5.2"
+version = "0.6.0"
 description = "RTL generation, regmap, polyglot ABI headers, and SoC assembly for XiRang"
 license = "MIT OR Apache-2.0 OR MulanPSL-2.0"
 authors = [{ name = "OpenXiRang Contributors" }]
@@ -18,8 +18,8 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "xirang-core>=0.5.2,<0.6",
-    "xirang-back>=0.5.2,<0.6",
+    "xirang-core>=0.6.0,<0.7",
+    "xirang-back>=0.6.0,<0.7",
 ]
 
 [project.urls]
