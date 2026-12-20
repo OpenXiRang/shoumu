@@ -1174,16 +1174,40 @@ def cmd_abi(args) -> int:
 
 
 def cmd_tui(args) -> int:
-    """运行多目标面积功耗预算工作台（ANSI 或离线 HTML）。"""
-    from xirang.tui import BudgetViewModel, TargetBudget
+    """运行多目标面积功耗预算工作台（ANSI 或离线 HTML，支持真实工作区实例解析）。"""
+    from xirang.tui import BudgetViewModel, InstanceBudget, TargetBudget
 
+    chip = args.top or "soc-mcu"
     budgets = [
         TargetBudget("pdkics55", "um2", 42000.0, 2.1, 100.0, 48, 66),
         TargetBudget("pdksky130", "um2", 95000.0, 3.4, 50.0, 48, 66),
         TargetBudget("pdkihp130", "um2", 88000.0, 2.9, 80.0, 48, 66),
         TargetBudget("fpgatarget", "LUT4", 2100.0, 12.0, 50.0, 48, 73),
     ]
-    vm = BudgetViewModel(args.top or "soc-mcu", budgets)
+    instances: list[InstanceBudget] | None = None
+    try:
+        search = find.roots(args.path)
+        pkgs = find.load_all(search)
+        if chip in pkgs and pkgs[chip].ip.get("instances"):
+            res = resolve(chip, search, ws=wsman.find(search))
+            raw_insts = list(res.walk())
+            if raw_insts:
+                wt = round(1.0 / max(1, len(raw_insts)), 4)
+                instances = [
+                    InstanceBudget(
+                        name=inst.name,
+                        kind=inst.of,
+                        area_scale=wt,
+                        power_mw=round(2.1 * wt, 3),
+                        pads=4 if inst.addr is not None else 0,
+                        addr=int(inst.addr or 0),
+                        size=int(inst.size or 0x1000),
+                    )
+                    for _, inst in raw_insts
+                ]
+    except Exception:
+        instances = None
+    vm = BudgetViewModel(chip, budgets, instances=instances)
     if args.html:
         out = pathlib.Path(args.html)
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -1218,9 +1242,10 @@ def cmd_padring(args) -> int:
     )
     out_dir = pathlib.Path(args.out or "build/padring")
     out_dir.mkdir(parents=True, exist_ok=True)
+    tgt = getattr(args, "target", None) or "generic"
     files = {
-        f"{snap.chip}_padring.sv": emit_padring_sv(snap.chip, list(snap.pads)),
-        f"{snap.chip}_padring.def": emit_padring_def(snap.chip, list(snap.pads)),
+        f"{snap.chip}_padring.sv": emit_padring_sv(snap.chip, list(snap.pads), target=tgt),
+        f"{snap.chip}_padring.def": emit_padring_def(snap.chip, list(snap.pads), target=tgt),
         f"{snap.chip}.sdc": emit_sdc(snap),
         f"{snap.chip}.upf": emit_upf(snap),
         f"{snap.chip}.bsdl": emit_bsdl(snap),
@@ -1508,13 +1533,14 @@ def main(argv=None) -> int:
     ab_p.set_defaults(fn=cmd_abi)
 
     tu_p = sub.add_parser("tui", help="多目标面积功耗预算工作台")
-    tu_p.add_argument("top", nargs="?", default="soc-mcu")
+    common(tu_p)
     tu_p.add_argument("--html", help="导出本地离线 HTML 预算页路径")
     tu_p.set_defaults(fn=cmd_tui)
 
     pr_p = sub.add_parser("padring", help="导出四边焊盘环 SV/DEF、SDC/UPF、BSDL 与 KiCad 符号")
     pr_p.add_argument("top")
     pr_p.add_argument("--snapshot", help="SolvedSnapshot JSON 文件路径")
+    pr_p.add_argument("--target", default="generic", help="目标工艺 IO 单元库（pdkics55/pdksky130/pdkihp130/generic）")
     pr_p.add_argument("-o", "--out", help="输出目录")
     pr_p.set_defaults(fn=cmd_padring)
 

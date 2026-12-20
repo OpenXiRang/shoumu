@@ -220,15 +220,34 @@ def _cmd_gen(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_probe(args: argparse.Namespace) -> int:
-    from xirang_back.probe_io import LoopbackSimTransport
-    from xirang_flow.probe import RegField, SymbolicProbe
+def _load_probe_regmap(path_str: str | None) -> dict[str, tuple[int, dict[str, object]]]:
+    import json as _json
+    from xirang_flow.probe import RegField
 
-    reg_map = {
-        "uart0.ctrl": (0x1000, {"en": RegField("en", 0, 1, "rw"), "irq": RegField("irq", 2, 1, "w1c")}),
-        "uart0.status": (0x1004, {"tx_empty": RegField("tx_empty", 0, 1, "ro")}),
-    }
-    with LoopbackSimTransport({0x1000: 0x1, 0x1004: 0x1}) as tp:
+    if not path_str:
+        return {
+            "uart0.ctrl": (0x1000, {"en": RegField("en", 0, 1, "rw"), "irq": RegField("irq", 2, 1, "w1c")}),
+            "uart0.status": (0x1004, {"tx_empty": RegField("tx_empty", 0, 1, "ro")}),
+        }
+    fp = pathlib.Path(path_str)
+    raw = _json.loads(fp.read_text(encoding="utf-8")) if fp.suffix.lower() == ".json" else yaml.safe_load(fp.read_text(encoding="utf-8"))
+    out: dict[str, tuple[int, dict[str, object]]] = {}
+    for k, v in (raw.get("reg_map", raw) or {}).items():
+        fields = {
+            fname: RegField(fname, int(fdef["lsb"]), int(fdef["width"]), str(fdef.get("sw", "rw")))
+            for fname, fdef in (v.get("fields") or {}).items()
+        }
+        out[k] = (int(v["addr"]), fields)
+    return out
+
+
+def _cmd_probe(args: argparse.Namespace) -> int:
+    from xirang_back.probe_io import open_transport
+    from xirang_flow.probe import SymbolicProbe
+
+    reg_map = _load_probe_regmap(getattr(args, "regmap", None))
+    uri = getattr(args, "transport", None) or "loopback"
+    with open_transport(uri, {0x1000: 0x1, 0x1004: 0x1}) as tp:
         pr = SymbolicProbe(tp, reg_map)
         if args.action == "read":
             print(f"{args.target} = {pr.read_reg(args.target):#010x}")
@@ -303,6 +322,8 @@ def main(argv: list[str] | None = None) -> int:
     p_prb.add_argument("action", choices=("read", "write", "dump", "ber", "mbist"))
     p_prb.add_argument("target", nargs="?", default="uart0.status")
     p_prb.add_argument("--bits", type=int, default=1000000)
+    p_prb.add_argument("--regmap", help="Optional JSON/YAML register dictionary")
+    p_prb.add_argument("--transport", default="loopback", help="loopback | openocd://host:port | uart://host:port")
     p_prb.set_defaults(fn=_cmd_probe)
 
     args = ap.parse_args(argv)

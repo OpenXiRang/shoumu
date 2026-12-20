@@ -120,6 +120,12 @@ test("black-box user explores ran tui budget workbench", async ({ page }) => {
       );
     }
 
+    // Interactive budget recalculation check: toggling instance checkbox updates pad/area row
+    const beforeTxt = await page.locator("#budgetRows").innerText();
+    await page.locator('input[type="checkbox"]').first().click();
+    await page.waitForTimeout(150);
+    const afterTxt = await page.locator("#budgetRows").innerText();
+    expect(afterTxt).not.toEqual(beforeTxt);
     expect(errors).toEqual([]);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

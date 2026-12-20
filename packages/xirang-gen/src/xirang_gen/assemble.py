@@ -16,6 +16,7 @@ from xirang_core.manifest import Bad, Pkg, slow_ctrl
 from xirang_core.model import Resolved
 from xirang_core.when import match_when
 from xirang_gen import bvi, foreign
+from xirang_gen.padring_emit import emit_adapter_bsv
 from xirang_gen.segments import validate_segments
 from xirang_gen.wrap import all_buses, bus_pins_type, sub_targs
 
@@ -396,13 +397,16 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
     else:
         mkfab = (f"  RegTarget#({aw}, {dw}) fab <- mkFabricT(devs, slowv);" if ks
                  else f"  RegIf#({aw}, {dw}) fab <- mkFabric(devs);")
+        adp_imports: list[str] = []
         if seg_plan.links:
+            adp_imports, adp_decls = emit_adapter_bsv(seg_plan.links, aw, dw)
             seg_lines = ["  // segments: " + ", ".join(sorted(seg_plan.segments))]
             for lidx, lnk in enumerate(seg_plan.links):
                 seg_lines.append(
                     f"  // link[{lidx}]: {lnk['from']} -> {lnk['to']} "
                     f"(kind={lnk['kind']}, cdc={lnk['cdc']}, bridge={lnk['bridge']}, width={lnk['width']})"
                 )
+            seg_lines.extend(adp_decls)
             mkfab += "\n" + "\n".join(seg_lines)
         m = len(mgrs)
         if not m and not ext and not neutral_bus:
@@ -506,6 +510,7 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
         *(["import MemIf::*;"] if any(c.get("kind") == "mem" for c in (root.ip.get("pipe") or [])) else []),
         *([f"import {bus['pkg']}::*;"] if ext else []),
         *imports,
+        *(adp_imports if not pure_stream and seg_plan.links else []),
         "",
         f"interface {top_module}Ifc;",
         *([f"  interface {ext_pins_t} bus;"] if ext else []),
