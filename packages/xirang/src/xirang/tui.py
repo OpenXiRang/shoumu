@@ -38,6 +38,10 @@ class BudgetViewModel:
         chip: str,
         budgets: list[TargetBudget],
         instances: list[InstanceBudget] | None = None,
+        *,
+        param_schema: list[dict[str, object]] | None = None,
+        guards: list[dict[str, object]] | None = None,
+        constraints: list[dict[str, object]] | None = None,
     ) -> None:
         self.chip = chip
         self.budgets = budgets
@@ -47,6 +51,9 @@ class BudgetViewModel:
             InstanceBudget("uart0", "io", 0.08, 0.25, 16, 0x10000000, 0x1000),
             InstanceBudget("gpio0", "io", 0.12, 0.35, 24, 0x10001000, 0x1000),
         ]
+        self.param_schema = list(param_schema or [])
+        self.guards = list(guards or [])
+        self.constraints = list(constraints or [])
 
     def render_ansi(self) -> str:
         lines = [
@@ -58,6 +65,8 @@ class BudgetViewModel:
             lines.append(
                 f"{b.target:<12} | {b.area:>9.1f} {b.unit:<4} | {b.power_mw:>5.2f} mW | {b.fmax_mhz:>5.1f} MHz | {b.pads_used:>3}/{b.pads_max:<3}"
             )
+        if self.param_schema or self.constraints:
+            lines.append(f"Dual-Barrier: {len(self.param_schema)} params, {len(self.guards)} guards, {len(self.constraints)} constraints")
         return "\n".join(lines)
 
     def export_html(self) -> str:
@@ -97,6 +106,40 @@ class BudgetViewModel:
             f'<span>{html.escape(i.name)}</span></label>'
             for i in self.instances
         )
+        param_controls = []
+        for ps in self.param_schema:
+            pname = html.escape(str(ps.get("name", "")))
+            ptype = str(ps.get("type", "int"))
+            default = ps.get("default", "")
+            if ptype == "choice" and isinstance(ps.get("values"), list):
+                opts = "".join(
+                    f'<option value="{html.escape(str(v))}"'
+                    f'{" selected" if str(v) == str(default) else ""}>{html.escape(str(v))}</option>'
+                    for v in ps["values"]
+                )
+                param_controls.append(
+                    f'<label class="param-ctl"><span>{pname}</span> '
+                    f'<select data-param="{pname}" onchange="recompute()">{opts}</select></label>'
+                )
+            elif ptype == "bool":
+                chk = " checked" if default else ""
+                param_controls.append(
+                    f'<label class="chip-tgl"><input type="checkbox" data-param="{pname}"'
+                    f'{chk} onchange="recompute()"> <span>{pname}</span></label>'
+                )
+            else:
+                rng = ps.get("range") or []
+                min_a = f' min="{rng[0]}"' if len(rng) >= 1 else ""
+                max_a = f' max="{rng[1]}"' if len(rng) >= 2 else ""
+                param_controls.append(
+                    f'<label class="param-ctl"><span>{pname}</span> '
+                    f'<input type="number" data-param="{pname}" value="{html.escape(str(default))}"'
+                    f'{min_a}{max_a} oninput="recompute()"></label>'
+                )
+        param_html = ("\n".join(param_controls)) if param_controls else ""
+        param_json = json.dumps(self.param_schema)
+        guards_json = json.dumps(self.guards)
+        constraints_json = json.dumps(self.constraints)
         return f'''<!doctype html>
 <html lang="en" data-theme="system">
 <head>
@@ -141,6 +184,10 @@ th {{ color:var(--muted); font-weight:600; }}
 footer {{ margin-top:14px; font-size:12px; color:var(--muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }}
 .badge-ok {{ color:var(--acc); font-weight:600; }}
 .badge-warn {{ color:var(--warn); font-weight:600; }}
+.param-bar {{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:14px; }}
+.param-ctl {{ display:inline-flex; align-items:center; gap:6px; font-size:.86rem; color:var(--muted); }}
+.param-ctl input, .param-ctl select {{ background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:4px 8px; font:inherit; }}
+.param-ctl option:disabled {{ color:var(--muted); opacity:.45; }}
 </style>
 </head>
 <body>
@@ -167,18 +214,22 @@ footer {{ margin-top:14px; font-size:12px; color:var(--muted); display:flex; jus
       {inst_checks}
       <label class="freq-wrap"><span data-i18n="lblFreq">Target</span>: <input id="freqSlider" type="range" min="50" max="200" step="10" value="100" oninput="recompute()"> <strong id="freqVal">100 MHz</strong></label>
     </div>
+    <div class="param-bar">{param_html}</div>
     <div class="tbl-wrap">
       <table>
         <thead><tr><th data-i18n="colT">Target</th><th data-i18n="colA">Area</th><th data-i18n="colP">Power</th><th data-i18n="colF">Fmax</th><th data-i18n="colPad">Pads</th></tr></thead>
         <tbody id="budgetRows">{rows}</tbody>
       </table>
     </div>
-    <footer><span id="tzInfo"></span><span id="mapStatus" class="badge-ok">ADDR: OK</span><span>OpenXiRang v0.5.2</span></footer>
+    <footer><span id="tzInfo"></span><span id="mapStatus" class="badge-ok">ADDR: OK</span><span id="paramStatus" class="badge-ok">XR-PARAM-001: OK</span><span>OpenXiRang v0.5.2</span></footer>
   </div>
 </main>
 <script>
 const BASE_TARGETS = {base_json};
 const INSTANCES = {inst_json};
+const PARAMS = {param_json};
+const GUARDS = {guards_json};
+const CONSTRAINTS = {constraints_json};
 const I18N = {{
   en: {{ title: "XiRang Budget", colT: "Target", colA: "Area", colP: "Power", colF: "Fmax", colPad: "Pads", lblFreq: "Clock" }},
   zh: {{ title: "息壤预算台", colT: "目标", colA: "面积", colP: "功耗", colF: "主频", colPad: "焊盘", lblFreq: "目标主频" }}
@@ -221,6 +272,55 @@ function recompute() {{
   const ms = document.getElementById("mapStatus");
   ms.textContent = conflicts === 0 ? "ADDR: OK" : `ADDR: ${{conflicts}} CONFLICT`;
   ms.className = conflicts === 0 ? "badge-ok" : "badge-warn";
+  const vals = {{}};
+  PARAMS.forEach(p => {{
+    const el = document.querySelector(`[data-param="${{p.name}}"]`);
+    if (!el) return;
+    if (p.type === "bool") vals[p.name] = el.checked;
+    else if (p.type === "int") vals[p.name] = parseInt(el.value || "0", 10);
+    else vals[p.name] = el.value;
+  }});
+  // Enforce guard narrowing dynamically on <select> options
+  let pErrs = 0;
+  PARAMS.forEach(p => {{
+    const el = document.querySelector(`[data-param="${{p.name}}"]`);
+    if (!el) return;
+    if (p.type === "int" && Array.isArray(p.range)) {{
+      if (vals[p.name] < p.range[0] || vals[p.name] > p.range[1]) pErrs++;
+    }}
+    if (p.type === "choice") {{
+      Array.from(el.options).forEach(opt => {{ opt.disabled = false; }});
+    }}
+  }});
+  GUARDS.forEach(g => {{
+    const when = g.when || {{}};
+    const hit = Object.entries(when).every(([k, v]) => String(vals[k]) === String(v));
+    if (!hit) return;
+    Object.entries(g.narrow || {{}}).forEach(([k, allowed]) => {{
+      const el = document.querySelector(`[data-param="${{k}}"]`);
+      const allowSet = new Set((allowed || []).map(x => String(x)));
+      if (el && el.tagName === "SELECT") {{
+        Array.from(el.options).forEach(opt => {{
+          if (!allowSet.has(opt.value)) opt.disabled = true;
+        }});
+        if (!allowSet.has(el.value)) pErrs++;
+      }} else if (el && !allowSet.has(String(vals[k]))) {{
+        pErrs++;
+      }}
+    }});
+  }});
+  CONSTRAINTS.forEach(c => {{
+    if (c.pow2 && vals[c.pow2] > 0 && (vals[c.pow2] & (vals[c.pow2] - 1)) !== 0) pErrs++;
+    if (c.when && c.then) {{
+      const hit = Object.entries(c.when).every(([k, v]) => String(vals[k]) === String(v));
+      if (hit && Object.entries(c.then).some(([k, v]) => String(vals[k]) !== String(v))) pErrs++;
+    }}
+  }});
+  const ps = document.getElementById("paramStatus");
+  if (ps) {{
+    ps.textContent = pErrs === 0 ? "XR-PARAM-001: OK" : `XR-PARAM-001: ${{pErrs}} VIOLATION`;
+    ps.className = pErrs === 0 ? "badge-ok" : "badge-warn";
+  }}
 }}
 function applyScheduled() {{
   const h = new Date().getHours();

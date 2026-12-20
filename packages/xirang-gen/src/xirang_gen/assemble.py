@@ -64,7 +64,9 @@ def assemble(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
 
 
 def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
-                    foreign_ports: dict[str, dict] | None = None
+                    foreign_ports: dict[str, dict] | None = None,
+                    extra_fabric: dict[str, str] | None = None,
+                    fabric_note: str | None = None,
                     ) -> tuple[str, dict[str, str], list[pathlib.Path]]:
     # none：片外没有总线口，片上总线只由片内的发起方驱动（无核交换机靠 SPI 从口桥管理）
     buses = all_buses()
@@ -541,6 +543,11 @@ def assemble_bundle(res: Resolved, pkgs: dict[str, Pkg], top_module: str, *,
         "",
         "endpackage",
     ]
+    if extra_fabric:
+        extra_bsv.update(extra_fabric)
+    if fabric_note:
+        L.insert(3, f"// {fabric_note}")
+
     return "\n".join(L) + "\n", extra_bsv, foreign_rtl
 
 

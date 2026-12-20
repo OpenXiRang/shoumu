@@ -142,3 +142,26 @@ constraints:
     diags = diagnose_manifest("file:///demo/ip.yaml", bad_yaml)
     assert any(d["code"] == "XR-PARAM-001" for d in diags)
     check_constraints([], {})
+
+
+def test_tui_dual_barrier_controls():
+    from xirang.tui import BudgetViewModel, TargetBudget
+
+    vm = BudgetViewModel(
+        "flagship",
+        [TargetBudget("sky130", "mm2", 1.2, 8.0, 120.0, 48, 72)],
+        param_schema=[
+            {"name": "xlen", "type": "choice", "values": [32, 64], "default": 64},
+            {"name": "ways", "type": "int", "range": [1, 16], "default": 4},
+        ],
+        guards=[{"when": {"xlen": 32}, "narrow": {"sv39": [False]}}],
+        constraints=[{"pow2": "ways", "msg": "ways must be pow2"}],
+    )
+    out = vm.export_html()
+    assert 'type="number" data-param="ways"' in out
+    assert 'min="1" max="16"' in out
+    assert 'data-param="xlen"' in out
+    assert 'XR-PARAM-001: OK' in out
+    assert 'opt.disabled = true' in out
+    ansi = vm.render_ansi()
+    assert "Dual-Barrier: 2 params, 1 guards, 1 constraints" in ansi

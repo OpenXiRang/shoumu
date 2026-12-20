@@ -35,3 +35,56 @@ def test_negotiate_coherent_fabric_and_emit_bsv():
     assert "mkCohL2Hub" in bsv
     assert "mkAceLiteToCohBridge" in bsv
     assert "swmrOk" in bsv
+
+
+def test_assemble_emits_coherent_fabric(tmp_path):
+    import yaml
+    from xirang_core.resolve import resolve
+    from xirang_flow.coherent_build import assemble_coherent_bundle
+    from xirang_ws import find
+
+    for name, ip in [
+        ("c0", {
+            "name": "c0", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L4",
+            "contract": {"ctrl": {"shape": "none", "aw": 40, "dw": 64}},
+            "socket": {"kind": "core", "tier": "A", "coherent": True},
+            "emit": [{"kind": "bsv", "package": "C0", "module": "mkC0", "config_type": "C0Cfg", "interface": "C0Ifc"}],
+        }),
+        ("uart0", {
+            "name": "uart0", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L3b",
+            "contract": {"ctrl": {"shape": "flat", "aw": 8, "dw": 64}},
+            "emit": [{"kind": "bsv", "package": "Uart0", "module": "mkUart0", "config_type": "Uart0Cfg", "interface": "Uart0Ifc", "ctrl": "regs"}],
+        }),
+        ("cohdir", {
+            "name": "cohdir", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L5",
+            "contract": {"ctrl": {"shape": "none", "aw": 40, "dw": 64}},
+            "socket": {"kind": "coh_hub"},
+            "emit": [{"kind": "bsv", "package": "Cohdir", "module": "mkCohdir", "config_type": "CohdirCfg", "interface": "CohdirIfc"}],
+        }),
+        ("soc", {
+            "name": "soc", "version": "0.1.0", "spec": "2.0", "kind": "ip", "layer": "L6",
+            "bus": "neutral",
+            "contract": {"ctrl": {"shape": "flat", "aw": 40, "dw": 64}},
+            "deps": {"c0": {"path": "../c0"}, "cohdir": {"path": "../cohdir"}, "uart0": {"path": "../uart0"}},
+            "instances": [
+                {"name": "core0", "of": "c0"},
+                {"name": "hub0", "of": "cohdir"},
+                {"name": "u0", "of": "uart0", "addr": 0x1000},
+            ],
+        }),
+    ]:
+        d = tmp_path / name
+        d.mkdir()
+        (d / "ip.yaml").write_text(yaml.safe_dump(ip, sort_keys=False), encoding="utf-8")
+        if name == "uart0":
+            (d / "regmap.yaml").write_text(yaml.safe_dump({
+                "ip": "uart0", "contract": {"aw": 8, "dw": 64}, "base": "0x1000", "size": "0x100",
+                "regs": [{"name": "ctrl", "offset": "0x0", "fields": [{"name": "en", "width": 1, "sw": "rw", "hw": "r", "reset": 0}]}],
+            }, sort_keys=False), encoding="utf-8")
+
+    pkgs = find.index([tmp_path])
+    res = resolve("soc", [tmp_path])
+    top_bsv, extra_bsv, _ = assemble_coherent_bundle(res, pkgs, "CohSoc")
+    assert "CohSocCohFabric.bsv" in extra_bsv
+    assert "mkCohL2Hub" in extra_bsv["CohSocCohFabric.bsv"]
+    assert "Coherent fabric synthesized: CohSocCohFabric.bsv" in top_bsv
