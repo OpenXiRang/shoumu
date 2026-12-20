@@ -62,6 +62,8 @@ CHECKS: dict[str, Check] = dict([
     _c("XR-NOC-001", Level.error, "片上网络虚通道违反消息类严格分层或缺少无条件响应排空"),
     _c("XR-PRICE-001", Level.error, "留一法交叉证伪显示实测点突破误差上界预测"),
     _c("XR-POLY-001", Level.error, "多语言混编前端、原生接口头投影或悬空端口核验失败"),
+    _c("XR-PARAM-001", Level.error, "参数约束或表达式校验未通过（设置前/时门禁）"),
+    _c("XR-PARAM-002", Level.error, "清单参数或端口与展开后 RTL 不一致（设置后门禁）"),
     _c("XR-SOC-001", Level.error, "处理器或子系统接入档位违反分级 CoreSocket 能力边界"),
     _c("XR-LIC-001", Level.error, "流片树包含传染性或无许可证仓库"),
     _c("XR-MAT-001", Level.error, "声明成熟度缺少对应的实测或测试证据"),

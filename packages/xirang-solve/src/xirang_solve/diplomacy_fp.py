@@ -20,6 +20,10 @@ class BusSpec:
     id_w: int
     max_burst: int
     clk_id: str
+    protocol: str = "mem"
+    coherent: bool = False
+    qos_w: int = 0
+    atomic_cap: str = "none"
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,12 +40,17 @@ class BusSpecLattice:
     VALID_DW = (32, 64, 128, 256)
 
     def meet(self, a: BusSpec, b: BusSpec) -> BusSpec:
+        atomics = ("none", "amo", "amocas")
         return BusSpec(
             aw=max(a.aw, b.aw),
             dw=max(a.dw, b.dw),
             id_w=max(a.id_w, b.id_w),
             max_burst=min(a.max_burst, b.max_burst),
             clk_id=a.clk_id,
+            protocol=a.protocol,
+            coherent=a.coherent or b.coherent,
+            qos_w=max(a.qos_w, b.qos_w),
+            atomic_cap=max(a.atomic_cap, b.atomic_cap, key=lambda x: atomics.index(x)),
         )
 
     def is_valid(self, val: BusSpec) -> bool:
@@ -68,6 +77,19 @@ def synthesize_adapter(edge: str, src: BusSpec, dst: BusSpec) -> AdapterPlan:
         ops.append(f"mkBurstSplit({page_bytes})")
     if src.id_w > dst.id_w:
         ops.append(f"mkRobTracker({1 << src.id_w})")
+    if src.protocol != dst.protocol:
+        if src.protocol == "acelite" and dst.protocol == "coh":
+            ops.append("mkAceLiteToCohBridge")
+        elif src.protocol == "tlc" and dst.protocol == "coh":
+            ops.append("mkTlcToCohBridge")
+        elif dst.protocol == "coh" and not src.coherent:
+            ops.append(f"mkIoDmaToCohAdapter({src.protocol})")
+        else:
+            ops.append(f"mkProtoBridge({src.protocol}->{dst.protocol})")
+    if src.qos_w > 0 and dst.qos_w > 0 and src.qos_w != dst.qos_w:
+        ops.append(f"mkQosClamp({src.qos_w}->{dst.qos_w})")
+    if dst.qos_w > 0 and dst.coherent:
+        ops.append(f"mkQosArbiter(w={dst.qos_w})")
     return AdapterPlan(edge=edge, insert=tuple(ops), src=src, dst=dst)
 
 

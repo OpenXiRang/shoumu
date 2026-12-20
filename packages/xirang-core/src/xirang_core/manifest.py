@@ -843,6 +843,13 @@ class Pkg:
             out.append(g)
         return out
 
+    def constraints(self) -> list[dict]:
+        """校验并规范化参数与特性交叉约束（then / expr）。"""
+        from .constraints import validate_constraints
+
+        insts = {x["name"] for x in (self.ip.get("instances") or []) if isinstance(x, dict) and "name" in x}
+        return validate_constraints(self.path, self.ip.get("constraints"), self.knobs(), insts)
+
     def inherits(self) -> dict[str, dict]:
         """会沿实例树向下扩散的旋钮。键是旋钮名，值是它自己的声明。"""
         out = {}

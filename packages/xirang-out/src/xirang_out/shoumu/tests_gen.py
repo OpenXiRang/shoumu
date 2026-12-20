@@ -9,7 +9,7 @@ def _windows_disjoint(devs: list[DeviceModel]) -> list[tuple[DeviceModel, Device
     return list(zip(ordered, ordered[1:]))
 
 
-def _render_c_test(soc: SocModel, header: str, *, cpp: bool) -> str:
+def _render_c_test(soc: SocModel, header: str, *, cpp: bool, param_invariants: list[str] | None = None) -> str:
     lang = "C++20" if cpp else "C11"
     sassert = "static_assert" if cpp else "_Static_assert"
     lines = [
@@ -19,6 +19,8 @@ def _render_c_test(soc: SocModel, header: str, *, cpp: bool) -> str:
     if header:
         lines.append(f'#include "{header}"')
     lines.append("")
+    for inv in (param_invariants or []):
+        lines.append(f"    assert!({inv});")
     for a, b in _windows_disjoint(list(soc.devices)):
         lines.append(
             f'{sassert}(0x{a.base_addr:x}ULL + 0x{a.size:x}ULL <= 0x{b.base_addr:x}ULL, '
@@ -34,6 +36,8 @@ def _render_c_test(soc: SocModel, header: str, *, cpp: bool) -> str:
                 lines.append(
                     f'{sassert}({f.lo}U + {f.width}U <= 64U, "field bounds: {d.name}.{r.name}.{f.name}");'
                 )
+    for idx, inv in enumerate(param_invariants or []):
+        lines.append(f'{sassert}({inv}, "param invariant #{idx}");')
     lines += [
         "",
         "int main(void) { return 0; }",
@@ -41,7 +45,7 @@ def _render_c_test(soc: SocModel, header: str, *, cpp: bool) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _render_rust_test(soc: SocModel, backend_name: str) -> str:
+def _render_rust_test(soc: SocModel, backend_name: str, *, param_invariants: list[str] | None = None) -> str:
     lines = [
         f"// Auto-generated compile-time, unit & Kani formal proofs for {soc.name} ({backend_name})",
         "#![allow(dead_code)]",

@@ -50,6 +50,24 @@ def diagnose_manifest(uri: str, text: str) -> list[dict[str, Any]]:
                         "source": "xirang-lsp",
                         "message": f"L4 IP cannot structurally depend on bus repo(s): {bad}; move to dev_deps",
                     })
+        if data.get("constraints"):
+            from xirang_core.constraints import validate_constraints
+            from xirang_core.errors import Bad
+            knobs: dict[str, dict] = {}
+            for k, v in (data.get("params") or {}).items():
+                knobs[k] = v if isinstance(v, dict) else {"default": v}
+            for k, v in (data.get("features") or {}).items():
+                knobs[k] = v if isinstance(v, dict) else {"type": "bool", "default": v}
+            try:
+                validate_constraints(uri, data.get("constraints"), knobs)
+            except Bad as exc:
+                diags.append({
+                    "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 11}},
+                    "severity": 1,
+                    "code": "XR-PARAM-001",
+                    "source": "xirang-lsp",
+                    "message": str(exc),
+                })
     return diags
 
 

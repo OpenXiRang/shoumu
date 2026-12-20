@@ -39,7 +39,7 @@ from xirang_core.manifest import Bad, Pkg
 from xirang_core.model import LAYERS, Resolved
 from xirang_core.resolve import resolve, resolve_pkg
 from xirang_gen.assemble import addr_map, assemble
-from xirang_gen.check import check_bsv_shadowing, check_dip_purity, check_driver_maturity, check_tech_purity
+from xirang_gen.check import check_bsv_shadowing, check_dip_purity, check_driver_maturity, check_tech_purity, param_rtl_parity
 from xirang_gen.polyglot import emit_abi_header
 from xirang_gen.regmap import generate as gen_regmap
 from xirang_gen.tb import regs_tb
@@ -261,6 +261,14 @@ def cmd_lock(args) -> int:
     return 0
 
 
+def _check_param_constraints(top: Pkg) -> list[str]:
+    try:
+        top.constraints()
+    except Bad as exc:
+        return [str(exc)]
+    return []
+
+
 def cmd_lint(args) -> int:
     search, ws, index = find.open_(args.path)
     top = _top_pkg(args, index)
@@ -283,6 +291,8 @@ def cmd_lint(args) -> int:
         ("XR-DIP-001", check_dip_purity(top)),
         ("XR-PKG-001", check_bsv_shadowing(top, closure_pkgs)),
         ("XR-DRV-001", check_driver_maturity(top)),
+        ("XR-PARAM-001", _check_param_constraints(top)),
+        ("XR-PARAM-002", param_rtl_parity(top)),
         ("XR-PRICE-001", area_check.falsify_upper_bound(top, target=target)),
     ):
         if msgs and diag.blocks(diag.resolve(code, layers)[0]):
@@ -1107,7 +1117,25 @@ def cmd_clean(args) -> int:
 
 def cmd_schema(args) -> int:
     import json as _json
-    from xirang_core.schema import export_schemas
+    from xirang_core.schema import export_pkg_config_schema, export_schemas
+    pkg_arg = getattr(args, "pkg", None)
+    if pkg_arg:
+        pkg_path = pathlib.Path(pkg_arg).resolve()
+        p = Pkg(pkg_path)
+        sc = export_pkg_config_schema(p)
+        payload = _json.dumps(sc, indent=2, ensure_ascii=False) + "\n"
+        if args.out:
+            outp = pathlib.Path(args.out)
+            if outp.suffix == ".json":
+                outp.parent.mkdir(parents=True, exist_ok=True)
+                outp.write_text(payload, encoding="utf-8")
+            else:
+                outp.mkdir(parents=True, exist_ok=True)
+                (outp / f"{p.name}.config.schema.json").write_text(payload, encoding="utf-8")
+            print(f"schema 已写出到 {outp}")
+        else:
+            print(payload, end="")
+        return 0
     schemas = export_schemas()
     if args.out:
         outd = pathlib.Path(args.out)
@@ -1509,7 +1537,8 @@ def main(argv=None) -> int:
     cl_p.set_defaults(fn=cmd_clean)
 
     sc_p = sub.add_parser("schema", help="导出 JSON Schema")
-    sc_p.add_argument("-o", "--out", help="输出目录")
+    sc_p.add_argument("-o", "--out", help="输出目录或文件")
+    sc_p.add_argument("--pkg", help="导出指定包的配置约束 JSON Schema 2020-12")
     sc_p.set_defaults(fn=cmd_schema)
 
     ds_p = sub.add_parser("dse", help="预算驱动设计空间自动选配")

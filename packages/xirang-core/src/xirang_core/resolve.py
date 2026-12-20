@@ -113,13 +113,9 @@ def _apply_constraints(pkg: Pkg, knobs, vals):
         vals[knob].forced_by = f"guard: {why}"
     else:
         raise Bad("守卫求解不收敛，检查 guards 的 when 与 narrow 是否互相成环")
-    for c in pkg.ip.get("constraints", []) or []:
-        when, then = c.get("when", {}), c.get("then", {})
-        if match_when(when, vals, missing_ok=True):
-            for k, v in then.items():
-                if k in vals and vals[k].value != v:
-                    raise Bad(c.get("msg") or
-                              f"约束不满足：{when} 要求 {k}={v}，实际是 {vals[k].value}")
+    from .constraints import check_constraints
+
+    check_constraints(pkg.constraints(), vals)
 
 
 def resolve_pkg(pkg: Pkg, overrides: dict, override_origin: str,

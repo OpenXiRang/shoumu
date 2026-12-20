@@ -86,3 +86,94 @@ def export_schemas() -> dict[str, dict]:
         "workspace.schema.json": ws_schema,
         "price.schema.json": price_schema,
     }
+
+
+def export_pkg_config_schema(pkg: manifest.Pkg) -> dict:
+    """Export per-package JSON Schema Draft 2020-12 covering params, features, guards, depends, and constraints."""
+    knobs = pkg.knobs()
+    props: dict[str, dict] = {}
+    for name, spec in sorted(knobs.items()):
+        entry: dict = {}
+        ktype = spec.get("type")
+        if ktype == "bool":
+            entry["type"] = "boolean"
+        elif ktype == "choice":
+            entry["enum"] = list(spec.get("values") or [])
+        elif ktype == "int":
+            entry["type"] = "integer"
+            if (rng := spec.get("range")) and len(rng) >= 2:
+                entry["minimum"] = rng[0]
+                entry["maximum"] = rng[1]
+        else:
+            entry["type"] = "string"
+        if "default" in spec and spec["default"] is not None:
+            entry["default"] = spec["default"]
+        if desc := spec.get("desc"):
+            entry["description"] = str(desc)
+        props[name] = entry
+
+    all_of: list[dict] = []
+    for g in pkg.guards():
+        cond = {
+            k: ({"enum": list(v)} if isinstance(v, list) else {"const": v})
+            for k, v in g["when"].items()
+            if "." not in k
+        }
+        narrow = {k: {"enum": list(v)} for k, v in g["narrow"].items() if "." not in k}
+        if cond and narrow:
+            all_of.append({
+                "if": {"properties": cond, "required": list(cond)},
+                "then": {"properties": narrow},
+                "x-why": g["why"],
+            })
+
+    for name, spec in sorted(knobs.items()):
+        for dep in (spec.get("depends") or []):
+            if dep in knobs and spec.get("type") == "bool":
+                all_of.append({
+                    "if": {"properties": {dep: {"const": False}}, "required": [dep]},
+                    "then": {"properties": {name: {"const": False}}},
+                })
+
+    expr_rules: list[dict] = []
+    for c in pkg.constraints():
+        when = c.get("when") or {}
+        msg = c.get("msg") or c.get("why") or ""
+        if "then" in c:
+            then_props = {
+                k: ({"enum": list(v)} if isinstance(v, list) else {"const": v})
+                for k, v in c["then"].items()
+                if "." not in k
+            }
+            if then_props:
+                if when:
+                    cond = {
+                        k: ({"enum": list(v)} if isinstance(v, list) else {"const": v})
+                        for k, v in when.items()
+                        if "." not in k
+                    }
+                    if cond:
+                        rule = {"if": {"properties": cond, "required": list(cond)}, "then": {"properties": then_props}}
+                        if msg:
+                            rule["x-msg"] = msg
+                        all_of.append(rule)
+                else:
+                    rule = {"properties": then_props}
+                    if msg:
+                        rule["x-msg"] = msg
+                    all_of.append(rule)
+        if "expr" in c:
+            expr_rules.append({"when": when, "expr": c["expr"], "msg": msg})
+
+    doc: dict = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": f"XiRang Config Schema for {pkg.name}",
+        "type": "object",
+        "additionalProperties": False,
+        "properties": props,
+    }
+    if all_of:
+        doc["allOf"] = all_of
+    if expr_rules:
+        doc["x-xirang-expr-constraints"] = expr_rules
+    return doc

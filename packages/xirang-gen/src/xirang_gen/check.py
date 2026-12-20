@@ -260,3 +260,6 @@ def check_driver_maturity(pkg: Pkg) -> list[str]:
         if spec is not None and spec.maturity == "planned" and spec.build_fn is None:
             out.append(f"XR-DRV-001 {pkg.name}: 语言驱动 {lang!r} 尚处于 planned 阶段且无可执行后端，禁止作为可构建包声明")
     return out
+
+
+from .param_parity import param_rtl_parity  # noqa: E402,F401
