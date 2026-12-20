@@ -110,7 +110,12 @@ def param_rtl_parity(pkg: Pkg, resolved_vals: Mapping[str, Any] | None = None) -
     ]
     if not srcs:
         return errs
-    blob = "\n".join(f.read_text(encoding="utf-8", errors="ignore") for f in srcs)
+    parts = [f.read_text(encoding="utf-8", errors="ignore") for f in srcs]
+    for e in pkg.ip.get("emit") or []:
+        parts.append(str(e.get("pins") or ""))
+    if (rm := pkg.root / "regmap.yaml").is_file():
+        parts.append(rm.read_text(encoding="utf-8", errors="ignore"))
+    blob = "\n".join(parts)
     for k, spec in knobs.items():
         if spec.get("kind") == "feature" and k not in exempt_feats:
             if not re.search(rf"\b{re.escape(k)}\b", blob):
