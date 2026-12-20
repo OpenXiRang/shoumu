@@ -1,9 +1,17 @@
 .*
 !.git*
+_*
 build/
 test/
 *.lock
 !xirang.lock
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+node_modules/
+midscene_run/
+playwright-report/
+test-results/
 *.bo
 *.ba
 *.vcd
@@ -11,3 +19,7 @@ test/
 __pycache__/
 dist/
 *.egg-info/
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+DESIGN.md

@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    paths: ['packages/**', 'tests/**', 'pyproject.toml', '.github/workflows/ci.yml']
+    paths: ['packages/**', 'tests/**', 'e2e/**', 'pyproject.toml', '.github/workflows/ci.yml']
   pull_request:
   workflow_dispatch:
 
@@ -45,3 +45,13 @@ jobs:
           uv run ran worktree --help
           uv run ran solve --help
           uv run ran abi --help
+
+  e2e:
+    uses: OpenXiRang/.github/.github/workflows/ai-e2e.yml@main
+    secrets: inherit
+    with:
+      working-directory: e2e
+      setup-cmd: |
+        curl -LsSf https://astral.sh/uv/install.sh | sh
+        "$HOME/.local/bin/uv" sync --python 3.14 --all-packages
+        echo "$PWD/.venv/bin:$HOME/.local/bin" >> "$GITHUB_PATH"

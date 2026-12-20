@@ -1203,11 +1203,11 @@ def cmd_padring(args) -> int:
 
     data = json.loads(pathlib.Path(args.snapshot).read_text(encoding="utf-8")) if args.snapshot else {}
     clocks = tuple(ClockDomainIR(**c) for c in data.get("clocks", [{"name": "sys", "freq_mhz": 100.0}]))
-    powers = tuple(PowerDomainIR(**p) for p in data.get("powers", [{"name": "aon", "mv": 1200, "switchable": False}]))
+    powers = tuple(PowerDomainIR(**p) for p in data.get("powers", [{"name": "aon", "vdd_mv": 1200, "switchable": False}]))
     pads = tuple(PadSlotIR(**p) for p in data.get("pads", [
-        {"name": "clk", "side": "north", "kind": "input"},
-        {"name": "vdd", "side": "east", "kind": "power"},
-        {"name": "vss", "side": "west", "kind": "ground"},
+        {"name": "clk", "side": "north", "direction": "input"},
+        {"name": "vdd", "side": "east", "direction": "power"},
+        {"name": "vss", "side": "west", "direction": "ground"},
     ]))
     snap = SolvedSnapshot(
         chip=data.get("chip", args.top),
@@ -1238,7 +1238,7 @@ def main(argv=None) -> int:
     try:
         _ver = _pkg_version("xirang")
     except PackageNotFoundError:
-        _ver = "0.5.0"
+        _ver = "0.5.1"
     ap = argparse.ArgumentParser(prog=pathlib.Path(sys.argv[0]).name or "xirang",
                                  description="XiRang / 息壤")
     ap.add_argument("-V", "--version", action="version", version=f"%(prog)s {_ver}")

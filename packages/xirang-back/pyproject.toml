@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xirang-back"
-version = "0.5.0"
+version = "0.5.1"
 description = "Polyglot HDL/HCL tool drivers, synthesis, and simulation backends for XiRang"
 license = "MIT OR Apache-2.0 OR MulanPSL-2.0"
 authors = [{ name = "OpenXiRang Contributors" }]

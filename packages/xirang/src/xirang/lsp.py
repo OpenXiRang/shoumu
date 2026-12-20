@@ -29,7 +29,7 @@ def handle_rpc(msg: dict[str, Any], catalog: dict[str, str] | None = None) -> di
         return {
             "jsonrpc": "2.0",
             "id": req_id,
-            "result": {"contents": {"kind": "markdown", "value": "OpenXiRang v0.5.0 PriceABI & sched.sigma ready"}},
+            "result": {"contents": {"kind": "markdown", "value": "OpenXiRang v0.5.1 PriceABI & sched.sigma ready"}},
         }
     if method == "shutdown":
         return {"jsonrpc": "2.0", "id": req_id, "result": None}

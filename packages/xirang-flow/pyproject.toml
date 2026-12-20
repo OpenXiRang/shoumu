@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xirang-flow"
-version = "0.5.0"
+version = "0.5.1"
 description = "Leaf build, assembly gate, and parameter matrix orchestration for XiRang"
 license = "MIT OR Apache-2.0 OR MulanPSL-2.0"
 authors = [{ name = "OpenXiRang Contributors" }]
@@ -18,12 +18,12 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "xirang-core>=0.5.0,<0.6",
-    "xirang-solve>=0.5.0,<0.6",
-    "xirang-gen>=0.5.0,<0.6",
-    "xirang-area>=0.5.0,<0.6",
-    "xirang-back>=0.5.0,<0.6",
-    "xirang-out>=0.5.0,<0.6",
+    "xirang-core>=0.5.1,<0.6",
+    "xirang-solve>=0.5.1,<0.6",
+    "xirang-gen>=0.5.1,<0.6",
+    "xirang-area>=0.5.1,<0.6",
+    "xirang-back>=0.5.1,<0.6",
+    "xirang-out>=0.5.1,<0.6",
 ]
 
 [project.urls]
