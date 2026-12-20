@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xirang-core"
-version = "0.5.1"
+version = "0.5.2"
 description = "Core manifest, dependency resolution, lockfile, and layer model for XiRang"
 license = "MIT OR Apache-2.0 OR MulanPSL-2.0"
 authors = [{ name = "OpenXiRang Contributors" }]

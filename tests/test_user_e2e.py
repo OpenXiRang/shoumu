@@ -60,8 +60,8 @@ def test_cli_help_version_and_error_ux(tmp_path: pathlib.Path) -> None:
     readme = ROOT / "README.md"
     assert readme.is_file() and readme.stat().st_size > 100
 
-    assert "0.5.1" in _run([_bin("xirang"), "-V"], cwd=tmp_path).stdout
-    assert "0.5.1" in _run([_bin("shoumu"), "--version"], cwd=tmp_path).stdout
+    assert "0.5.2" in _run([_bin("xirang"), "-V"], cwd=tmp_path).stdout
+    assert "0.5.2" in _run([_bin("shoumu"), "--version"], cwd=tmp_path).stdout
     ran_help = _run([_bin("ran"), "--help"], cwd=tmp_path).stdout
     assert "new" in ran_help and "tui" in ran_help and "padring" in ran_help and "abi" in ran_help
     smu_help = _run([_bin("smu"), "--help"], cwd=tmp_path).stdout
@@ -138,7 +138,7 @@ def test_ran_new_to_padring_and_tui_user_flow(tmp_path: pathlib.Path) -> None:
     budget_html = tmp_path / "budget.html"
     _run([ran, "tui", "demotimer", "--html", str(budget_html)], cwd=pkg_dir)
     html_txt = budget_html.read_text(encoding="utf-8")
-    assert "XiRang Budget" in html_txt and "OpenXiRang v0.5.1" in html_txt and "fpgatarget" in html_txt
+    assert "XiRang Budget" in html_txt and "OpenXiRang v0.5.2" in html_txt and "fpgatarget" in html_txt
 
     schema_dir = tmp_path / "schema"
     _run([ran, "schema", "-o", str(schema_dir)], cwd=pkg_dir)
@@ -247,7 +247,7 @@ def test_xirang_lsp_stdio_session(tmp_path: pathlib.Path) -> None:
         proc.stdin.write(_lsp_frame({"jsonrpc": "2.0", "id": 3, "method": "textDocument/hover", "params": {}}))
         proc.stdin.flush()
         hov_rsp = _read_lsp_msg(proc.stdout)
-        assert hov_rsp["id"] == 3 and "v0.5.1" in hov_rsp["result"]["contents"]["value"]
+        assert hov_rsp["id"] == 3 and "v0.5.2" in hov_rsp["result"]["contents"]["value"]
 
         proc.stdin.write(_lsp_frame({"jsonrpc": "2.0", "id": 4, "method": "shutdown"}))
         proc.stdin.flush()

@@ -173,7 +173,7 @@ footer {{ margin-top:14px; font-size:12px; color:var(--muted); display:flex; jus
         <tbody id="budgetRows">{rows}</tbody>
       </table>
     </div>
-    <footer><span id="tzInfo"></span><span id="mapStatus" class="badge-ok">ADDR: OK</span><span>OpenXiRang v0.5.1</span></footer>
+    <footer><span id="tzInfo"></span><span id="mapStatus" class="badge-ok">ADDR: OK</span><span>OpenXiRang v0.5.2</span></footer>
   </div>
 </main>
 <script>
