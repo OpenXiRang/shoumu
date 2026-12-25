@@ -1,41 +1,76 @@
-# 息壤的工作区。九个包同仓，改动的驱动力各不相同——分包的理由写在
-# packages/<包>/pyproject.toml 的 description 里，一句话一个。
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "xirang-dev"
+name = "shoumu"
 version = "0.6.0"
-description = "XiRang workspace root"
+description = "ShouMu (寿木) — bidirectional SoC hardware-to-software IR and 16-backend PAC/HAL/BSP SDK"
+readme = "README.md"
+license = "MIT OR Apache-2.0 OR MulanPSL-2.0"
+authors = [{ name = "OpenXiRang Contributors" }]
 requires-python = ">=3.14"
-dependencies = ["xirang"]
+keywords = [
+    "soc",
+    "svd",
+    "cmsis-svd",
+    "systemrdl",
+    "ip-xact",
+    "pac",
+    "hal",
+    "bsp",
+    "mmio",
+    "register",
+    "tock-registers",
+    "svd2rust",
+    "devicetree",
+    "dts",
+    "embassy",
+    "zephyr",
+    "zig",
+    "firmware",
+    "hardware",
+    "riscv",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+]
+dependencies = [
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+xirang = [
+    "xirang>=0.6.0,<0.7",
+]
 
 [dependency-groups]
 dev = [
     "ruff>=0.14",
     "pytest>=8",
-    "systemrdl-compiler>=1.32.2",
 ]
 
-[tool.uv]
-package = false
+[project.urls]
+Homepage = "https://openxirang.github.io/shoumu/"
+Repository = "https://github.com/OpenXiRang/shoumu"
+Issues = "https://github.com/OpenXiRang/shoumu/issues"
+Documentation = "https://openxirang.github.io/shoumu/"
 
-[tool.uv.workspace]
-members = ["packages/*"]
+[project.scripts]
+smu = "shoumu.cli:main"
+shoumu = "shoumu.cli:main"
 
-[tool.uv.sources]
-xirang = { workspace = true }
-xirang-area = { workspace = true }
-xirang-back = { workspace = true }
-xirang-core = { workspace = true }
-xirang-flow = { workspace = true }
-xirang-gen = { workspace = true }
-xirang-out = { workspace = true }
-xirang-solve = { workspace = true }
-xirang-ws = { workspace = true }
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.ruff]
 target-version = "py314"
 line-length = 92
 
 [tool.ruff.lint]
-# F 与 E9 是真错：未定义的名字、引用在赋值之前、语法错。
-# 「局部变量遮蔽同名导入」这个形状归 F823，正是让整条命令挂掉的那一类。
 select = ["F", "E9"]
