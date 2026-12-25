@@ -15,6 +15,8 @@ dist/
 node_modules/
 docs/engine/
 _*
+!__init__.py
+!__main__.py
 CLAUDE.md
 AGENTS.md
 GEMINI.md
